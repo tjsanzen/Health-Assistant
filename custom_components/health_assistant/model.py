@@ -8,6 +8,7 @@ This module has no Home Assistant imports so it can be unit tested directly.
 """
 from __future__ import annotations
 
+import math
 import re
 import copy
 import uuid
@@ -33,6 +34,13 @@ PROFILE_FIELDS = {
     "steps_sensor", "apple_health_export", "apple_health_shortcut",
 }
 STEPS_AVG_DAYS = 14
+WATER_CUP_OZ = 12               # one glass in the Nutrition tab
+WATER_OZ_PER_30_MIN_CARDIO = 12 # sweat: one glass per half hour of cardio
+WATER_STEPS_TRIGGER = 1.5       # steps at 150% of your average or more...
+WATER_OZ_PER_EXTRA_STEPS = (12, 5000)  # ...add 12 oz per 5,000 steps above average
+WATER_CARDIO_MUSCLES = {"cardio", "sports"}
+WATER_MIN_PER_KM = 6            # cardio logged as distance only: assume 6 min per km
+WATER_MIN_PER_SET = 20          # cardio with neither time nor distance
 FIBER_G_PER_1000_KCAL = 14
 KCAL_DEFICIT_1LB_WEEK = 500  # ~3,500 kcal per lb of fat / 7 days
 PROTEIN_RANGE_TOP = 1.0      # g per lb, top of the {protein} range
@@ -73,6 +81,7 @@ def empty_data(profile: dict) -> dict:
         "custom_exercises": [],
         "active_workout": None,
         "steps_log": {},  # "YYYY-MM-DD" -> steps that day (from the Companion app sensor)
+        "water_log": {},  # "YYYY-MM-DD" -> fluid ounces drunk that day
     }
 
 
@@ -389,7 +398,70 @@ class HealthModel:
                 "protein": energy["protein_g"], "fat": energy["fat_g"], "carbs": energy["carbs_g"],
                 "fiber": energy["fiber_g"],
             } if energy else None,
+            "water": self.water_day(day),
         }
+
+    # ------------------------------------------------------------------ water
+    def _cardio_minutes(self, day: str) -> float:
+        """Minutes of cardio (Cardio / Sports exercises) in workouts on this day, finished
+        or still running. Uses each set's time, else its distance, else a typical set."""
+        workouts = [w for w in self.data["workouts"] if w["started_at"][:10] == day]
+        if (a := self.data.get("active_workout")) and a["started_at"][:10] == day:
+            workouts.append(a)
+        minutes = 0.0
+        for w in workouts:
+            for e in w["exercises"]:
+                ex = self.exercise(e["exercise_id"]) or {}
+                if (ex.get("muscle") or "").lower() not in WATER_CARDIO_MUSCLES:
+                    continue
+                for s in e["sets"]:
+                    if s.get("type") == "warmup" or (w is self.data.get("active_workout") and not s.get("completed")):
+                        continue
+                    if s.get("duration_s"):
+                        minutes += s["duration_s"] / 60
+                    elif s.get("distance_m"):
+                        minutes += s["distance_m"] / 1000 * WATER_MIN_PER_KM
+                    else:
+                        minutes += WATER_MIN_PER_SET
+        return minutes
+
+    def water_day(self, day: str | None = None) -> dict:
+        """Water goal and what's been drunk. Baseline: half your body weight (lb) in ounces,
+        plus sweat: 12 oz per 30 min of cardio, and extra when steps are 150%+ of normal."""
+        day = day or self.today()
+        oz = float(self.data.get("water_log", {}).get(day, 0))
+        w = self.weight_at(f"{day}T23:59:59") or self.current_weight()
+        reasons = []
+        base = (w * LB_PER_KG / 2) if w else 64.0
+        reasons.append({"kind": "base", "oz": round(base)})
+        cardio_min = self._cardio_minutes(day)
+        cardio_oz = math.ceil(cardio_min / 30) * WATER_OZ_PER_30_MIN_CARDIO if cardio_min >= 5 else 0
+        if cardio_oz:
+            reasons.append({"kind": "cardio", "oz": cardio_oz, "minutes": round(cardio_min)})
+        steps = self.data["steps_log"].get(day)
+        avg, n = self.steps_average()
+        steps_oz = 0
+        if steps and avg and n >= STEPS_MIN_DAYS and steps >= avg * WATER_STEPS_TRIGGER:
+            per_oz, per_steps = WATER_OZ_PER_EXTRA_STEPS
+            steps_oz = max(per_oz, round((steps - avg) / per_steps) * per_oz)
+            reasons.append({"kind": "steps", "oz": steps_oz, "steps": steps, "average": round(avg)})
+        goal = base + cardio_oz + steps_oz
+        return {
+            "date": day, "oz": oz, "cup_oz": WATER_CUP_OZ,
+            "cups": round(oz / WATER_CUP_OZ), "goal_oz": round(goal),
+            "goal_cups": max(1, math.ceil(goal / WATER_CUP_OZ)), "reasons": reasons,
+            "units": self.profile.get("units", "imperial"),
+        }
+
+    def set_water(self, day: str, cups: int) -> dict:
+        cups = max(0, min(int(cups), 40))
+        log = self.data.setdefault("water_log", {})
+        if cups:
+            log[day] = cups * WATER_CUP_OZ
+        else:
+            log.pop(day, None)
+        self._changed()
+        return self.water_day(day)
 
     def merge_tags(self) -> dict[str, str]:
         """Values for {tags} in Learn lessons, formatted with units for this profile."""

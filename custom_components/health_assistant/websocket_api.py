@@ -220,6 +220,11 @@ def _food_stats(hass, model, msg):
     return model.food_stats()
 
 
+@command("water/set", {vol.Required("date"): str, vol.Required("cups"): vol.All(int, vol.Range(min=0, max=40))})
+def _water_set(hass, model, msg):
+    return model.set_water(msg["date"], msg["cups"])
+
+
 @command("food/day", {vol.Optional("date"): str})
 def _food_day(hass, model, msg):
     return model.food_day(msg.get("date"))

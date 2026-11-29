@@ -6,6 +6,10 @@ const DOMAIN = "health_assistant";
 const LB = 2.2046226218;
 const OZ_G = 28.349523125;
 const MI_M = 1609.344;
+/* Water glasses (12 oz each). Outlines use currentColor so they work in light and dark themes. */
+const GLASS_EMPTY = `<svg class="glass" viewBox="0 0 74.71 122.88" aria-hidden="true"><path fill="currentColor" d="M0,14.82a2.62,2.62,0,0,1,0-.56q0-.3,0-.63C0,9.36,4.56,5.77,11.92,3.4,18.48,1.3,27.47,0,37.35,0S56.23,1.3,62.79,3.4c7.36,2.37,11.92,6,11.92,10.23a6.16,6.16,0,0,1-.34,2l-8.9,95.75a13.27,13.27,0,0,1-3.72,8.18h0a11.14,11.14,0,0,1-8,3.33H21.61a11.1,11.1,0,0,1-7.95-3.31A13.47,13.47,0,0,1,9.9,111.4L0,14.82Zm15.05,44a2.43,2.43,0,1,1,4.83-.5l1.25,12.24a2.43,2.43,0,1,1-4.83.49L15.08,58.8Zm2.14,21a2.43,2.43,0,1,1,4.83-.49l2.24,21.92a2.42,2.42,0,1,1-4.82.5L17.22,79.75ZM5.55,21.11l9.18,89.79a8.67,8.67,0,0,0,2.37,5.23A6.3,6.3,0,0,0,21.61,118H53.76a6.35,6.35,0,0,0,4.55-1.89h0a8.34,8.34,0,0,0,2.34-5.18L69,21.21a32,32,0,0,1-6.19,2.65C56.23,26,47.23,27.27,37.35,27.27S18.48,26,11.92,23.86a31.89,31.89,0,0,1-6.37-2.75ZM69.6,14.55l.05-.54a2.5,2.5,0,0,1,.16-.68c-.33-1.82-3.51-3.71-8.5-5.31-6.09-1.95-14.55-3.15-24-3.15S19.48,6.07,13.4,8c-5.27,1.7-8.53,3.7-8.53,5.61s3.26,3.92,8.53,5.61c6.08,2,14.55,3.16,24,3.16s17.87-1.21,24-3.16c4.43-1.42,7.44-3.06,8.29-4.69Z"/></svg>`;
+const GLASS_FULL = `<svg class="glass" viewBox="0 0 74.06 122.88" aria-hidden="true"><path fill="#1f8fbf" d="M4.71,43.34c10.83,9.12,23.13,6.11,35.71,3,9.26-2.26,18.66-4.56,27.84-2.19l.39.1-5.09,65.47a11.18,11.18,0,0,1-3.16,7.06,9.46,9.46,0,0,1-6.74,2.81H21.08a9.25,9.25,0,0,1-6.64-2.77,11.93,11.93,0,0,1-3.27-7.09L3.78,42.56l.93.78Z"/><path fill="#48c1ec" fill-rule="evenodd" d="M4.4,45.8c19,16,42.17-4.62,63.74,1l-5.06,65.06c-.4,5.17-4.24,9.43-9.42,9.43H21.08c-5.18,0-8.86-4.28-9.42-9.43L4.4,45.8Z"/><path fill="currentColor" d="M0,14.11a1.47,1.47,0,0,1,0-.47A4.63,4.63,0,0,1,0,13c0-3.93,4.4-7.3,11.51-9.58C18.07,1.3,27.1,0,37,0S56,1.3,62.56,3.41c7.11,2.28,11.5,5.65,11.5,9.58a5.52,5.52,0,0,1-.32,1.84l-9,97.13a12.65,12.65,0,0,1-3.54,7.79h0a10.48,10.48,0,0,1-7.5,3.13H21.08a10.39,10.39,0,0,1-7.48-3.12A12.79,12.79,0,0,1,10,112L0,14.11ZM3.81,19l9.48,92.69a9.53,9.53,0,0,0,2.63,5.79,7.2,7.2,0,0,0,5.16,2.15H53.66a7.28,7.28,0,0,0,5.19-2.16,9.42,9.42,0,0,0,2.6-5.76l8.6-92.57a28.61,28.61,0,0,1-7.49,3.48C56,24.69,47,26,37,26s-19-1.3-25.52-3.41A28.08,28.08,0,0,1,3.81,19Zm66.7-4.86.07-.65a1.54,1.54,0,0,1,.19-.64c-.18-2.27-3.67-4.5-9.22-6.28C55.31,4.53,46.64,3.29,37,3.29S18.75,4.53,12.51,6.53C6.81,8.36,3.29,10.66,3.29,13s3.52,4.64,9.22,6.47c6.24,2,14.91,3.24,24.52,3.24s18.28-1.24,24.52-3.24c4.8-1.54,8-3.41,9-5.36Z"/><path fill="#fff" d="M14.46,62.79a1.64,1.64,0,1,1,3.27-.33L19,74.86a1.64,1.64,0,1,1-3.26.33l-1.27-12.4ZM16.63,84a1.64,1.64,0,0,1,3.27-.34l2.27,22.22a1.65,1.65,0,0,1-1.47,1.8,1.63,1.63,0,0,1-1.79-1.46L16.63,84Z"/></svg>`;
+
 const MEALS = ["breakfast", "lunch", "dinner", "snack"];
 /** Meal to suggest from the time of day. */
 const mealForNow = (h = new Date().getHours() + new Date().getMinutes() / 60) =>
@@ -869,6 +873,7 @@ class HealthAssistantPanel extends HTMLElement {
           ${macro("protein", "Protein", "p")}${macro("carbs", "Carbs", "c")}${macro("fat", "Fat", "f")}${macro("fiber", "Fiber", "fb")}
         </div>
       </div>
+      ${this._waterHtml(f.water)}
       ${s.overview && !s.overview.food_db ? `<div class="card warn small">Food database not found — search shows only your custom foods. See the README to build it.</div>` : ""}
       ${meals}`;
     // OpenNutrition's terms require attribution wherever its data is shown.
@@ -924,6 +929,28 @@ class HealthAssistantPanel extends HTMLElement {
     if (e.unit === "oz") return `${r1(e.amount)} oz`;
     if (e.unit === "quick") return "Quick add";
     return `${r1(e.amount)} serving${e.amount === 1 ? "" : "s"}${e.grams ? ` (${r0(e.grams)} g)` : ""}`;
+  }
+
+  /** Water glasses between the day summary and Breakfast. One spare empty glass is shown once
+      the goal is reached, so you can keep logging. */
+  _waterHtml(w) {
+    if (!w) return "";
+    const shown = Math.max(w.goal_cups, w.cups) + (w.cups >= w.goal_cups ? 1 : 0);
+    const metric = w.units === "metric";
+    const amt = (oz) => metric ? `${r0(oz * 29.5735)} ml` : `${r0(oz)} oz`;
+    const cups = Array.from({ length: shown }, (_, i) => {
+      const full = i < w.cups, extra = i >= w.goal_cups;
+      return `<button class="cup ${full ? "full" : ""} ${extra ? "extra" : ""}" data-action="waterCup" data-i="${i}"
+        aria-label="${full ? `Glass ${i + 1}, drunk. Tap to undo the last glass` : `Glass ${i + 1}. Tap to log ${amt(w.cup_oz)}`}">${full ? GLASS_FULL : GLASS_EMPTY}</button>`;
+    }).join("");
+    const why = w.reasons.map((r) => r.kind === "base" ? `${amt(r.oz)} for your body weight`
+      : r.kind === "cardio" ? `+${amt(r.oz)} for ${r.minutes} min of cardio`
+      : `+${amt(r.oz)} for ${r0(r.steps)} steps (your average is ${r0(r.average)})`).join(" · ");
+    const done = w.cups >= w.goal_cups;
+    return `<div class="card water"><div class="row between"><h3>${icon("mdi:cup-water")} Water</h3>
+        <span class="small ${done ? "ok" : "muted"}">${done ? "Goal reached · " : ""}${amt(w.cups * w.cup_oz)} of ${amt(w.goal_oz)}</span></div>
+      <div class="cups">${cups}</div>
+      <div class="muted xsmall">Each glass is ${amt(w.cup_oz)}. Goal: ${why}.</div></div>`;
   }
 
   /** Expanded? Remembered per day and meal once you tap; otherwise only today's current meal. */
@@ -1748,6 +1775,19 @@ class HealthAssistantPanel extends HTMLElement {
         case "dayToday": s.day = localDate(); s.food = await this.ws("food/day", { date: s.day }); this._render(); break;
         case "addFood": await this._openAddFood(d.meal); break;
         case "foodMode": this._sheet.mode = d.mode; this._renderSheet(); break;
+        case "waterCup": {
+          // Tapping any empty glass fills the next one; tapping a full glass empties the last one.
+          const w = s.food?.water;
+          if (!w) break;
+          const cups = +d.i < w.cups ? w.cups - 1 : w.cups + 1;
+          const day = s.day;
+          w.cups = cups; w.oz = cups * w.cup_oz; this._render();
+          try {
+            const res = await this.ws("water/set", { date: day, cups });
+            if (s.food?.date === day) { s.food.water = res; this._render(); }
+          } catch (err) { this._toast(err.message || "Couldn't save water", true); await this._reloadFood(); this._render(); }
+          break;
+        }
         case "toggleMeal": {
           s.mealOpen = s.mealOpen || {};
           s.mealOpen[`${s.day}|${d.meal}`] = !this._mealOpen(d.meal);
@@ -2292,6 +2332,13 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .fill { height:100%; border-radius:4px; background:var(--hp-accent); transition:width .4s; }
 .fill.p { background:#ff3b30; } .fill.c { background:#ff9500; } .fill.f { background:#af52de; } .fill.fb { background:#34c759; }
 .meal h3 { margin:0; }
+.water h3 ha-icon { --mdc-icon-size:20px; color:#48c1ec; vertical-align:-3px; }
+.water .ok { color:#248a3d; font-weight:600; }
+.cups { display:flex; flex-wrap:wrap; gap:6px 4px; margin:10px 0 6px; }
+.cup { width:34px; height:52px; padding:2px; color:var(--hp-muted); border-radius:8px; transition:transform .12s; -webkit-tap-highlight-color:transparent; }
+.cup.full { color:var(--hp-text); } .cup.extra:not(.full) { opacity:.45; }
+.cup:active { transform:scale(.9); }
+.cup .glass { width:100%; height:100%; display:block; }
 .mealhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .mealtoggle { display:flex; align-items:center; gap:6px; flex:1; min-width:0; text-align:left; color:inherit; font:inherit; padding:2px 0; background:none; border:0; cursor:pointer; }
 .mealtoggle.static { cursor:default; }

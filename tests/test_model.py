@@ -455,3 +455,30 @@ def test_learn_carbs_and_fat():
         m2.add_food({"name": "Balanced", "kcal": kcal, "carbs": carbs, "fat": kcal * 0.27 / 9, "fiber": e["fiber_g"]})
     clock2.t = datetime(2026, 11, 9, 12)
     assert m2.learn()["recommendations"] == []
+
+
+def test_water():
+    m, clock, _ = make()  # 80 kg = 176.4 lb -> 88 oz baseline
+    clock.t = datetime(2026, 11, 9, 12)
+    day = "2026-11-09"
+    w = m.water_day(day)
+    assert w["goal_oz"] == 88 and w["goal_cups"] == 8 and w["cups"] == 0
+    assert m.set_water(day, 3)["oz"] == 36
+    # 40 min of cardio -> two glasses of sweat (12 oz per started 30 min)
+    m.data["workouts"].append({"id": "c1", "name": "Run", "started_at": f"{day}T07:00:00",
+        "exercises": [{"exercise_id": "elliptical", "sets": [{"type": "working", "duration_s": 2400}]}]})
+    w = m.water_day(day)
+    assert w["goal_oz"] == 88 + 24 and [r["kind"] for r in w["reasons"]] == ["base", "cardio"]
+    # Strength work alone doesn't add any
+    m.data["workouts"].append({"id": "b1", "name": "Push", "started_at": f"{day}T18:00:00",
+        "exercises": [{"exercise_id": "bench_press", "sets": [{"type": "working", "weight": 80, "reps": 5}]}]})
+    assert m.water_day(day)["goal_oz"] == 112
+    # Steps at 150%+ of a 6,000 average: 15,000 steps -> 9,000 extra -> 24 oz
+    for back in range(1, 8):
+        m.data["steps_log"][(datetime(2026, 11, 9) - timedelta(days=back)).date().isoformat()] = 6000
+    m.data["steps_log"][day] = 8000   # 133%: no change
+    assert "steps" not in [r["kind"] for r in m.water_day(day)["reasons"]]
+    m.data["steps_log"][day] = 15000
+    assert m.water_day(day)["goal_oz"] == 112 + 24
+    assert m.set_water(day, 0)["oz"] == 0 and day not in m.data["water_log"]
+    assert m.food_day(day)["water"]["goal_cups"] == 12
