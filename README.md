@@ -1,4 +1,4 @@
-# <img src="custom_components/health_assistant/brand/icon.png" alt="Logo" height="64" style="vertical-align: middle;"> Health Assistant v.1.0
+# <img src="custom_components/health_assistant/brand/icon.png" alt="Logo" height="64" style="vertical-align: middle;"> Health Assistant v.1.1
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.2+-41BDF5.svg)](https://www.home-assistant.io/)
@@ -31,7 +31,7 @@ Workout, Nutrition, and Health Datapoint logging inside of Home Assistant. Track
 > <img src="images/cities.png" alt="BodySpec Cities" height="240" style="vertical-align: middle;"> 
 
 
-## What's in Health Assistant v1.0
+## What's in Health Assistant v1.1
 
 **Health Assistant** has four primary views, each serving a different function in your health journey. 
 
@@ -39,7 +39,7 @@ Workout, Nutrition, and Health Datapoint logging inside of Home Assistant. Track
 | --- | --- |
 | **Learn** | A couple of conditional cards will pop-up with suggestions about your current data, otherwise has some lessons that I've written for users who might be new to working out or health tracking. If you want to modify them for all users, please reach out to me or open a request on GitHub, I'd love to collaborate. |
 | **Workout** | Allows you to log workouts, run rest timers, view history and records. |
-| **Nutrition** | Daily macros and calories tracking. I used the OpenNutrition database as my source, and will update it whenever it gets updated. However, you can also add custom foods. There is a barcode scanner, but it is hidden in settings and turned off by default, as research notes calorie tracking apps can make people over reliant on foods that are easy to track and manufactured. |
+| **Nutrition** | Daily macros and calories tracking. I used the OpenNutrition database as my source, and will update it whenever it gets updated. However, you can also add custom foods. There is a barcode scanner, but it is hidden in settings and turned off by default, as research notes calorie tracking apps can make people over reliant on foods that are easy to track and manufactured. Also tracks water intake. |
 | **Profile** | Weight progress toward your target with a trend chart, health-stat tiles (weight, body fat, BP, heart rate, HRV, SpO₂, respiration, height) with history, daily targets (calculated, or set your own calories and protein/carbs/fat), workout & rest-timer settings, and profile editing. |
 
 ## Setup and Sensors
