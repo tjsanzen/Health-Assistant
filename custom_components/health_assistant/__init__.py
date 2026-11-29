@@ -53,6 +53,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     ])
     domain["food_db"] = db
     domain["library"] = ExerciseLibrary(demo_url="/health_assistant_demos")
+    # Built-in programs (data/programs/*.json), shared by every profile.
+    from .programs import BuiltinPrograms
+    domain["programs"] = BuiltinPrograms(domain["library"].all)
+    await hass.async_add_executor_job(domain["programs"].all)  # first load off the event loop
     count = len(await hass.async_add_executor_job(domain["library"].all))
     _LOGGER.info("Health Assistant exercise library: %s exercises", count)
     if db.available:
@@ -175,7 +179,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HealthConfigEntry) -> bo
         if event == "profile_updated" and "steps_sensor" in payload:
             steps.start()
 
-    model = HealthModel(data, _save, dt_util.now, library=library.all, emit=_emit)
+    model = HealthModel(data, _save, dt_util.now, library=library.all, emit=_emit,
+                        programs=hass.data[DOMAIN]["programs"].all)
     steps = StepsTracker(hass, model)
     health = AppleHealthExport(hass, model)
     entry.runtime_data = HealthRuntime(model=model, store=store, live=live, steps=steps, health=health)

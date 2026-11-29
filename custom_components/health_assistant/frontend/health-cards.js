@@ -230,12 +230,12 @@ class CalorieGaugeCard extends HACard {
       </style>
       <ha-card>
         <div class="title">${esc(this._config.title || "Calories today")}</div>
-        <svg viewBox="0 0 240 172" role="img" aria-label="${r0(eaten)} of ${r0(target)} calories">
+        <svg viewBox="0 0 240 182" role="img" aria-label="${r0(eaten)} of ${r0(target)} calories">
           ${zones}${ticks}
           <line class="needle" x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"/>
           <circle class="hub" cx="${cx}" cy="${cy}" r="6"/>
-          <text class="val" x="${cx}" y="${cy + 32}" text-anchor="middle">${r0(eaten)}</text>
-          <text class="sub" x="${cx}" y="${cy + 49}" text-anchor="middle">${target ? `of ${r0(target)} kcal` : "kcal"}</text>
+          <text class="val" x="${cx}" y="${cy + 40}" text-anchor="middle">${r0(eaten)}</text>
+          <text class="sub" x="${cx}" y="${cy + 57}" text-anchor="middle">${target ? `of ${r0(target)} kcal` : "kcal"}</text>
         </svg>
         ${this._error ? `<div class="err">${esc(this._error)}</div>` : `<div class="status ${left < 0 ? "over" : ""}">${status}</div>`}
       </ha-card>`;
@@ -578,9 +578,13 @@ class CalorieHistoryCard extends HACard {
         const dt = new Date(d.date + "T12:00:00");
         return `<div class="bcol" title="${dt.toLocaleDateString(undefined, { month: "short", day: "numeric" })}: ${r0(d.kcal)} kcal${overM ? " · over maintenance" : ""}"><div class="bbar ${overM ? "overm" : over ? "over" : ""} ${d.date === today ? "today" : ""}" style="height:${(d.kcal / max) * 100}%"></div><span>${"SMTWTFS"[dt.getDay()]}</span></div>`;
       }).join("");
-      const lines = (st.target ? `<div class="tline" style="bottom:${(st.target / max) * 100}%"><span>Target ${r0(st.target)}</span></div>` : "")
+      // Line labels sit above their line; when the two lines are close, the lower one's label
+      // goes underneath so they never stack.
+      const tP = st.target ? (st.target / max) * 100 : null, mP = st.maintenance ? (st.maintenance / max) * 100 : null;
+      const close = tP != null && mP != null && Math.abs(tP - mP) < 14;
+      const lines = (st.target ? `<div class="tline ${close && tP < mP ? "below" : ""}" style="bottom:${tP}%"><span>Target ${r0(st.target)}</span></div>` : "")
         + (st.maintenance && Math.round(st.maintenance) !== Math.round(st.target || 0)
-          ? `<div class="tline mline" style="bottom:${(st.maintenance / max) * 100}%"><span>Maintenance ${r0(st.maintenance)}</span></div>` : "");
+          ? `<div class="tline mline ${close && mP < tP ? "below" : ""}" style="bottom:${mP}%"><span>Maintenance ${r0(st.maintenance)}</span></div>` : "");
       const legend = st.maintenance ? `<div class="blegend muted xsmall"><span><i class="sw"></i>Under target</span><span><i class="sw over"></i>Over target</span><span><i class="sw overm"></i>Over maintenance</span></div>` : "";
       const fw = st.fat_week;
       let fat = "";
@@ -596,16 +600,17 @@ class CalorieHistoryCard extends HACard {
       body = `<div class="bars"><div class="plot">${lines}${bars}</div></div>${legend}${fat}${tiles}`;
     }
     this.shadowRoot.innerHTML = `<style>${BASE_CSS}${NUTRI_CSS}
-        .bars { padding-bottom:18px; margin-top:16px; }
+        .bars { padding-bottom:18px; margin-top:22px; }
         .plot { position:relative; display:flex; align-items:flex-end; gap:4px; height:130px; }
         .bcol { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
         .bcol span { position:absolute; bottom:-18px; font-size:.65rem; color:var(--hc-muted); }
         .bbar { width:100%; max-width:22px; background:color-mix(in srgb, var(--hc-accent) 50%, transparent); border-radius:4px 4px 2px 2px; min-height:2px; }
         .bbar.today { background:var(--hc-accent); } .bbar.over { background:#ff9500; } .bbar.overm { background:#ff3b30; }
         .tline { position:absolute; left:0; right:0; border-top:1.5px dashed var(--hc-muted); opacity:.7; z-index:1; pointer-events:none; }
-        .tline span { position:absolute; right:0; top:-15px; font-size:.65rem; color:var(--hc-muted); }
+        .tline span { position:absolute; right:0; top:-17px; font-size:.65rem; line-height:14px; color:var(--hc-muted); background:var(--ha-card-background, var(--card-background-color, #fff)); padding:0 5px; border-radius:7px; font-variant-numeric:tabular-nums; }
+        .tline.below span { top:3px; }
         .tline.mline { border-top-style:dotted; border-top-color:#ff3b30; } .tline.mline span { right:auto; left:0; color:#ff3b30; }
-        .blegend { display:flex; gap:12px; flex-wrap:wrap; margin-top:4px; }
+        .blegend { display:flex; gap:2px 12px; flex-wrap:wrap; margin-top:4px; }
         .blegend .sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; background:color-mix(in srgb, var(--hc-accent) 50%, transparent); }
         .blegend .sw.over { background:#ff9500; } .blegend .sw.overm { background:#ff3b30; }
         .tile { background:var(--hc-fill); border-radius:12px; padding:10px 12px; margin-top:10px; }
@@ -614,6 +619,89 @@ class CalorieHistoryCard extends HACard {
       <ha-card><div class="title">${esc(cfg.title || "Last 14 days")}</div>${body}</ha-card>`;
   }
 }
+
+/* --- Line charts drawn at the box's real pixel size (never stretched), redrawn on resize.
+   Rounded y-axis ticks, date labels that never collide, the latest value called out. */
+function niceNum(x, round) {
+  const e = Math.floor(Math.log10(x)), f = x / 10 ** e;
+  const nf = round ? (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) : (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10);
+  return nf * 10 ** e;
+}
+function niceScale(min, max, ticks = 4) {
+  if (!(max > min)) { const d = Math.abs(min) * 0.05 || 1; min -= d; max += d; }
+  const step = niceNum(niceNum(max - min, false) / (ticks - 1), true);
+  return { lo: Math.floor(min / step) * step, hi: Math.ceil(max / step) * step, step };
+}
+let CHART_SEQ = 0;
+/**
+ * spec: { points: [{x: ms, y, tip?}], height, fmt(y) for labels, xDomain?: [t0, t1],
+ *         target?: {y, label}, best?: true (mark the highest point), floor0?: false }
+ */
+function svgLineChart(spec, W) {
+  const H = spec.height || 150, pts = spec.points, fmt = spec.fmt || ((v) => String(Math.round(v * 10) / 10));
+  if (!pts.length || W < 60) return "";
+  const id = `c${++CHART_SEQ}`;
+  const ys = pts.map((p) => p.y);
+  let min = Math.min(...ys), max = Math.max(...ys);
+  const t = spec.target;
+  // Show the goal line only if it fits without flattening your data.
+  const span = max - min || Math.abs(max) * 0.05 || 1;
+  const showTarget = t && t.y >= min - span * 1.5 && t.y <= max + span * 1.5;
+  if (showTarget) { min = Math.min(min, t.y); max = Math.max(max, t.y); }
+  const padY = (max - min) * 0.06;
+  const sc = niceScale(Math.max(spec.floor0 === false ? -Infinity : 0, min - padY), max + padY, H >= 140 ? 4 : 3);
+  const ticks = [];
+  for (let v = sc.lo; v <= sc.hi + sc.step / 2; v += sc.step) ticks.push(v);
+  const dec = sc.step < 1 ? (sc.step < 0.1 ? 2 : 1) : 0;
+  const tickLabel = (v) => v.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const PL = Math.max(...ticks.map((v) => tickLabel(v).length)) * 6.6 + 12, PR = 14, PT = 16, PB = 24;
+  const [t0, t1] = spec.xDomain || [pts[0].x, pts[pts.length - 1].x];
+  const pw = W - PL - PR, ph = H - PT - PB;
+  const sx = (x) => PL + (t1 > t0 ? ((x - t0) / (t1 - t0)) * pw : pw / 2);
+  const sy = (y) => PT + (1 - (y - sc.lo) / (sc.hi - sc.lo || 1)) * ph;
+  const grid = ticks.map((v) => `<line x1="${PL}" x2="${W - PR}" y1="${sy(v).toFixed(1)}" y2="${sy(v).toFixed(1)}" class="cg"/>
+    <text x="${PL - 8}" y="${(sy(v) + 3.5).toFixed(1)}" class="cl" text-anchor="end">${tickLabel(v)}</text>`).join("");
+  // Dates: as many as fit (about one per 80 px), evenly spaced, the ends anchored inside.
+  const span_ms = t1 - t0, yearly = span_ms > 300 * 864e5;
+  const dfmt = (ms) => new Date(ms).toLocaleDateString(undefined, yearly ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
+  const nx = span_ms > 0 ? Math.max(2, Math.min(5, Math.floor(pw / 80))) : 1;
+  const xl = Array.from({ length: nx }, (_, i) => {
+    const ms = nx === 1 ? t0 : t0 + (span_ms * i) / (nx - 1);
+    const anchor = nx === 1 ? "middle" : i === 0 ? "start" : i === nx - 1 ? "end" : "middle";
+    return `<text x="${sx(ms).toFixed(1)}" y="${H - 6}" class="cl" text-anchor="${anchor}">${dfmt(ms)}</text>`;
+  }).join("");
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("");
+  const base = (PT + ph).toFixed(1);
+  const area = pts.length > 1 ? `<path d="${line}L${sx(pts[pts.length - 1].x).toFixed(1)},${base}L${sx(pts[0].x).toFixed(1)},${base}Z" fill="url(#${id}g)"/>` : "";
+  const best = spec.best ? pts.reduce((a, b) => (b.y > a.y ? b : a)) : null;
+  const last = pts[pts.length - 1];
+  const dots = (pts.length <= 40 ? pts : [last]).map((p) => {
+    const cls = p === best ? "cd best" : p === last ? "cd last" : "cd";
+    return `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="${p === last || p === best ? 4.5 : 2.6}" class="${cls}">${p.tip ? `<title>${p.tip}</title>` : ""}</circle>`;
+  }).join("");
+  // Latest value in a small label above its dot (below if it would leave the chart).
+  const lv = fmt(last.y), lw = lv.length * 6.8 + 12;
+  let lx = Math.min(Math.max(sx(last.x) - lw / 2, PL), W - PR - lw + 6);
+  let ly = sy(last.y) - 24; if (ly < 1) ly = sy(last.y) + 10;
+  const callout = `<g class="cv"><rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lw.toFixed(1)}" height="17" rx="8.5"/><text x="${(lx + lw / 2).toFixed(1)}" y="${(ly + 12.5).toFixed(1)}" text-anchor="middle">${lv}</text></g>`;
+  const goal = showTarget ? `<line x1="${PL}" x2="${W - PR}" y1="${sy(t.y).toFixed(1)}" y2="${sy(t.y).toFixed(1)}" class="ct"/>
+    <text x="${W - PR}" y="${(sy(t.y) - 5).toFixed(1)}" class="ctl" text-anchor="end">${t.label || ""}</text>` : "";
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="lchart" role="img">
+    <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--chart-color)" stop-opacity=".28"/><stop offset="1" stop-color="var(--chart-color)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${goal}${area}<path d="${line}" class="cline"/>${dots}${callout}${xl}</svg>`;
+}
+const CHART_CSS = `
+.chartbox { width:100%; position:relative; margin:8px 0 4px; --chart-color: var(--primary-color, #03a9f4); }
+.lchart { display:block; overflow:visible; font-variant-numeric:tabular-nums; }
+.lchart .cg { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-width:1; stroke-dasharray:2 3; }
+.lchart .cl { font-size:11px; fill: var(--secondary-text-color, #727272); }
+.lchart .cline { fill:none; stroke: var(--chart-color); stroke-width:2.4; stroke-linejoin:round; stroke-linecap:round; }
+.lchart .cd { fill: var(--card-background-color, #fff); stroke: var(--chart-color); stroke-width:2; }
+.lchart .cd.last { fill: var(--chart-color); stroke: var(--card-background-color, #fff); stroke-width:2; }
+.lchart .cd.best { fill:#ffcc00; stroke:#ff9500; }
+.lchart .cv rect { fill: var(--chart-color); } .lchart .cv text { font-size:11px; font-weight:600; fill:#fff; }
+.lchart .ct { stroke:#34c759; stroke-width:1.5; stroke-dasharray:5 4; } .lchart .ctl { font-size:11px; font-weight:600; fill:#248a3d; }
+`;
 
 /* ===================================================== exercise progression */
 const METRICS = {
@@ -666,50 +754,48 @@ class ExerciseProgressCard extends HACard {
       const metric = cfg.metric && METRICS[cfg.metric] ? cfg.metric
         : kind === "duration" ? "duration_s" : kind === "distance" ? "distance_m" : kind === "weight_reps" ? "e1rm" : "reps";
       const imp = d.units !== "metric";
+      // Values are converted to display units first, so the chart's axis and labels agree.
+      const conv = (v) => metric === "distance_m" ? (imp ? v / 1609.344 : v / 1000)
+        : metric === "duration_s" || metric === "reps" ? v : imp ? v * LB : v;
       const fmt = (v) => metric === "duration_s" ? `${Math.floor(v / 60)}:${pad(Math.round(v % 60))}`
-        : metric === "distance_m" ? `${r1(imp ? v / 1609.344 : v / 1000)} ${imp ? "mi" : "km"}`
+        : metric === "distance_m" ? `${r1(v)} ${imp ? "mi" : "km"}`
         : metric === "reps" ? `${r0(v)} reps`
-        : `${metric === "volume" ? r0(imp ? v * LB : v) : r1(imp ? v * LB : v)} ${imp ? "lb" : "kg"}`;
-      const pts = d.points.map((p) => ({ t: new Date(p.date).getTime(), v: p[metric] || 0, p })).filter((p) => p.v > 0);
+        : `${metric === "volume" ? r0(v) : r1(v)} ${imp ? "lb" : "kg"}`;
+      const pts = d.points.map((p) => ({ t: new Date(p.date).getTime(), v: conv(p[metric] || 0), p })).filter((p) => p.v > 0);
       if (!pts.length) {
+        this._chartSpec = null;
         body = `<div class="empty muted small">No ${esc(d.exercise.name)} sets ${this._days ? `in the last ${this._days} days` : "logged yet"}.</div>`;
       } else {
-        const W = 320, H = 140, PL = 40, PR = 10, PT = 10, PB = 22;
         const t0 = this._days ? Date.now() - this._days * 864e5 : pts[0].t, t1 = this._days ? Date.now() : pts[pts.length - 1].t;
-        let v0 = Math.min(...pts.map((p) => p.v)), v1 = Math.max(...pts.map((p) => p.v));
-        const padV = (v1 - v0) * 0.12 || v1 * 0.1 || 1; v0 = Math.max(0, v0 - padV); v1 += padV;
-        const sx = (t) => PL + (t1 === t0 ? (W - PL - PR) / 2 : ((t - t0) / (t1 - t0)) * (W - PL - PR));
-        const sy = (v) => PT + (1 - (v - v0) / (v1 - v0 || 1)) * (H - PT - PB);
-        const line = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join("");
-        const area = pts.length > 1 ? `${line}L${sx(pts[pts.length - 1].t).toFixed(1)},${H - PB}L${sx(pts[0].t).toFixed(1)},${H - PB}Z` : "";
-        const grid = [0, 0.5, 1].map((f) => { const v = v0 + (v1 - v0) * f, y = sy(v).toFixed(1);
-          return `<line x1="${PL}" x2="${W - PR}" y1="${y}" y2="${y}" class="grid"/><text x="${PL - 6}" y="${(+y + 3.5).toFixed(1)}" class="axis" text-anchor="end">${esc(fmt(v).replace(/ (lb|kg|reps|mi|km)$/, ""))}</text>`; }).join("");
-        const dlabel = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(this._days ? {} : { year: "2-digit" }) });
+        const dlabel = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
         const best = pts.reduce((a, b) => (b.v > a.v ? b : a));
-        const dots = pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy(p.v).toFixed(1)}" r="${p === best ? 4.5 : 3}" class="dot ${p === best ? "best" : ""}"><title>${esc(dlabel(p.t))}: ${esc(fmt(p.v))} · ${p.p.sets} set${p.p.sets === 1 ? "" : "s"}</title></circle>`).join("");
         const first = pts[0], last = pts[pts.length - 1], diff = last.v - first.v;
         const change = pts.length > 1 ? `<span class="${diff > 0 ? "up" : diff < 0 ? "down" : "muted"}">${diff > 0 ? "▲" : diff < 0 ? "▼" : "="} ${esc(fmt(Math.abs(diff)))}</span> <span class="muted">since ${esc(dlabel(first.t))}</span>` : `<span class="muted">${esc(dlabel(last.t))}</span>`;
+        this._chartSpec = { height: 150, best: true, xDomain: [t0, t1], fmt,
+          points: pts.map((p) => ({ x: p.t, y: p.v, tip: `${esc(dlabel(p.t))}: ${esc(fmt(p.v))} · ${p.p.sets} set${p.p.sets === 1 ? "" : "s"}` })) };
         body = `<div class="head"><div><div class="muted xsmall">${esc(METRICS[metric].label)} · latest</div><div class="big">${esc(fmt(last.v))}</div></div>
             <div class="right small">${change}<div class="muted xsmall">Best ${esc(fmt(best.v))} · ${pts.length} workout${pts.length === 1 ? "" : "s"}</div></div></div>
-          <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.exercise.name)} ${esc(METRICS[metric].label)}">
-            ${grid}${area ? `<path d="${area}" class="area"/>` : ""}<path d="${line}" class="line"/>${dots}
-            <text x="${PL}" y="${H - 6}" class="axis">${esc(dlabel(t0))}</text><text x="${W - PR}" y="${H - 6}" class="axis" text-anchor="end">${esc(dlabel(t1))}</text>
-          </svg>`;
+          <div class="chartbox" style="height:150px" role="img" aria-label="${esc(d.exercise.name)} ${esc(METRICS[metric].label)}"></div>`;
       }
     }
     this.shadowRoot.innerHTML = `<style>${BASE_CSS}${NUTRI_CSS}
         .title { display:flex; justify-content:space-between; gap:8px; } .title .muted { font-weight:400; font-size:.8rem; }
-        .head { display:flex; justify-content:space-between; align-items:flex-end; gap:8px; margin-bottom:4px; }
-        .right { text-align:right; } .up { color:#34c759; font-weight:600; } .down { color:#ff3b30; font-weight:600; }
-        svg { width:100%; display:block; overflow:visible; }
-        .grid { stroke:var(--hc-line); stroke-width:1; } .axis { font-size:9px; fill:var(--hc-muted); }
-        .line { fill:none; stroke:var(--hc-accent); stroke-width:2.2; stroke-linejoin:round; stroke-linecap:round; }
-        .area { fill:color-mix(in srgb, var(--hc-accent) 14%, transparent); }
-        .dot { fill:var(--card-background-color, #fff); stroke:var(--hc-accent); stroke-width:2; } .dot.best { fill:#ffcc00; stroke:#ff9500; }
+        .head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:4px 12px; margin-bottom:6px; }
+        .head .right { text-align:right; margin-left:auto; } .head .right > span { white-space:nowrap; } .up { color:#34c759; font-weight:600; } .down { color:#ff3b30; font-weight:600; }
+        ${CHART_CSS}
+        .chartbox { --chart-color: var(--hc-accent); }
         .empty { padding:18px 0; text-align:center; }
       </style>
       <ha-card><div class="title"><span>${esc(title)}</span><span class="muted">${esc(range)}</span></div>${body}</ha-card>`;
+    // Draw at the card's real width, and again whenever the card is resized.
+    const box = this.shadowRoot.querySelector(".chartbox");
+    this._ro?.disconnect();
+    if (box && this._chartSpec) {
+      const draw = () => { const w = Math.floor(box.clientWidth); if (w && w !== box._w) { box._w = w; box.innerHTML = svgLineChart(this._chartSpec, w); } };
+      this._ro = new ResizeObserver(draw); this._ro.observe(box); draw();
+    }
   }
+  disconnectedCallback() { super.disconnectedCallback(); this._ro?.disconnect(); }
 }
 
 const define = (name, cls) => { if (!customElements.get(name)) customElements.define(name, cls); };

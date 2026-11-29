@@ -99,8 +99,10 @@ class HealthModel:
         now: Callable[[], datetime],
         library: Callable[[], list[dict]] = lambda: [],
         emit: Callable[[str, Any], None] | None = None,
+        programs: Callable[[], list[dict]] = lambda: [],
     ) -> None:
         self.data = data
+        self._builtin_programs = programs
         self._save = save
         self._now = now
         self._library = library
@@ -879,7 +881,7 @@ class HealthModel:
             raise ValidationError("A workout is already in progress")
         exercises = []
         if template_id:
-            tpl = next((t for t in self.data["templates"] if t["id"] == template_id), None)
+            tpl = self._template(template_id)
             if not tpl:
                 raise ValidationError("Template not found")
             name = name or tpl["name"]
@@ -1209,14 +1211,35 @@ class HealthModel:
                 seen.setdefault(t["program"].lower(), t["program"])
         return sorted(seen.values(), key=str.lower)
 
+    def _template(self, template_id: str) -> dict | None:
+        """One of your templates, or a template from a built-in program."""
+        tpl = next((t for t in self.data["templates"] if t["id"] == template_id), None)
+        if tpl is None and str(template_id).startswith("builtin:"):
+            tpl = next((t for p in self._builtin_programs() for t in p["templates"] if t["id"] == template_id), None)
+        return tpl
+
+    def builtin_programs(self) -> list[dict]:
+        """Built-in programs for the picker (without their full templates)."""
+        return [{"key": p["key"], "name": p["name"], "description": p["description"],
+                 "templates": [t["name"] for t in p["templates"]]} for p in self._builtin_programs()]
+
     def next_in_program(self) -> dict:
         """Which template "Start workout" should open for the active program: the one done
-        least recently (never done comes first, in the order the templates were created),
-        so a program's templates come round evenly."""
+        least recently (never done comes first, in the program's order), so a program's
+        templates come round evenly. The active program is either one of your program
+        names or "builtin:<id>" for a program shipped with the integration."""
         prog = self.profile.get("active_program")
-        tpls = [t for t in self.data["templates"] if prog and (t.get("program") or "").lower() == prog.lower()]
-        out = {"active": prog if tpls else None, "programs": self.programs(), "next": None,
-               "last_done": None, "count": len(tpls)}
+        label = prog
+        if prog and prog.startswith("builtin:"):
+            bp = next((p for p in self._builtin_programs() if p["key"] == prog), None)
+            tpls = list(bp["templates"]) if bp else []
+            label = bp["name"] if bp else None
+        else:
+            tpls = [t for t in self.data["templates"] if prog and (t.get("program") or "").lower() == prog.lower()]
+        out = {"active": label if tpls else None, "active_key": prog if tpls else None,
+               "builtin": bool(prog and prog.startswith("builtin:") and tpls),
+               "programs": self.programs(), "builtin_programs": self.builtin_programs(),
+               "next": None, "last_done": None, "count": len(tpls)}
         if not tpls:
             return out
         last: dict[str, str] = {}

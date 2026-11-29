@@ -17,7 +17,7 @@ PKG_DIR = os.path.join(ROOT, "custom_components", "health_assistant")
 pkg = types.ModuleType("ha_pkg")
 pkg.__path__ = [PKG_DIR]
 sys.modules["ha_pkg"] = pkg
-for mod in ("const", "calculations", "library", "model", "strong_import"):
+for mod in ("const", "calculations", "library", "model", "strong_import", "programs"):
     spec = importlib.util.spec_from_file_location(f"ha_pkg.{mod}", os.path.join(PKG_DIR, f"{mod}.py"))
     m = importlib.util.module_from_spec(spec)
     sys.modules[f"ha_pkg.{mod}"] = m
@@ -511,3 +511,40 @@ def test_program_cycles_templates():
     assert [t["name"] for t in m.data["templates"]][:3] == ["Push", "Pull", "Legs"]
     m.update_profile({"active_program": "Gone"})
     assert m.next_in_program()["active"] is None
+
+
+def test_builtin_programs():
+    import json, shutil, tempfile
+    programs_mod = sys.modules["ha_pkg.programs"]
+    lib = library_mod.ExerciseLibrary().all
+    d = tempfile.mkdtemp()
+    try:
+        shutil.copy(os.path.join(PKG_DIR, "data", "programs", "_example_program.json"), d)
+        bp = programs_mod.BuiltinPrograms(lib, d)
+        assert bp.all() == []  # files starting with _ are ignored
+        ex = json.load(open(os.path.join(d, "_example_program.json")))
+        ex["templates"][0]["exercises"].append({"exercise_id": "not_a_real_exercise", "sets": []})
+        json.dump(ex, open(os.path.join(d, "full_body.json"), "w"))
+        json.dump({"id": "bad id!", "name": "x", "templates": []}, open(os.path.join(d, "broken.json"), "w"))
+        progs = bp.all()
+        assert [p["key"] for p in progs] == ["builtin:example_full_body"]  # broken file skipped
+        tpl = progs[0]["templates"][0]
+        assert tpl["id"] == "builtin:example_full_body:a" and len(tpl["exercises"]) == 3  # unknown exercise dropped
+
+        m, clock, _ = make()
+        m._builtin_programs = bp.all
+        assert m.builtin_programs()[0]["templates"] == ["Full Body A", "Full Body B", "Full Body C"]
+        assert m.data["templates"] == []  # never added to your templates
+        m.update_profile({"active_program": "builtin:example_full_body"})
+        names = []
+        for day in range(4):
+            clock.t = datetime(2026, 11, 1 + day, 9)
+            info = m.next_in_program()
+            assert info["active"] == "Full Body, 3 Days (example)" and info["builtin"]
+            names.append(info["next"]["name"])
+            w = m.start_workout(info["next"]["id"])
+            assert w["name"] == info["next"]["name"] and len(w["exercises"]) == 3
+            m.finish_workout()
+        assert names == ["Full Body A", "Full Body B", "Full Body C", "Full Body A"]
+    finally:
+        shutil.rmtree(d)

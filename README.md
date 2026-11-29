@@ -1,4 +1,4 @@
-# <img src="custom_components/health_assistant/brand/icon.png" alt="Logo" height="64" style="vertical-align: middle;"> Health Assistant v.1.1
+# <img src="custom_components/health_assistant/brand/icon.png" alt="Logo" height="64" style="vertical-align: middle;"> Health Assistant v.1.2
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.2+-41BDF5.svg)](https://www.home-assistant.io/)
@@ -31,7 +31,7 @@ Workout, Nutrition, and Health Datapoint logging inside of Home Assistant. Track
 > <img src="images/cities.png" alt="BodySpec Cities" height="240" style="vertical-align: middle;"> 
 
 
-## What's in Health Assistant v1.1
+## What's in Health Assistant v1.2
 
 **Health Assistant** has four primary views, each serving a different function in your health journey. 
 
@@ -82,6 +82,12 @@ metric: e1rm                                      # optional: e1rm, weight, volu
 - **Gauge colours:** blue up to 90% of your target, green within ±10%, red when you're over.
 - **Log a meal dialog:** OpenNutrition search, recent foods and Quick add, logged to the meal you pick.
 
+
+## Built-in programs
+
+Programs can also ship with the integration, as JSON files in `custom_components/health_assistant/data/programs/`. They don't appear in Templates. You turn one on in **Profile → Settings → Training program**, where they're listed as *Built-in*, and **Start workout** then cycles through their days the same way as your own programs.
+
+`_example_program.json` shows the format. Files whose names start with `_` are ignored, so to ship a program, copy the example to a new name (e.g. `full_body_3.json`) and edit it. Exercises must use library ids; anything unknown is skipped with a warning in the Home Assistant log. Changes are picked up without a restart.
 
 ## More than one person
 

@@ -299,6 +299,7 @@ class HealthAssistantPanel extends HTMLElement {
     if (s.tab === "nutrition") {
       [s.food, s.stats] = await Promise.all([this.ws("food/day", { date: s.day }), this.ws("food/stats")]);
     }
+    if (s.tab === "profile") s.program = await this.ws("program/next");
     if (s.tab === "profile") {
       const [overview, weights] = await Promise.all([this.ws("overview", { date: localDate() }), this.ws("vitals/list", { vital_type: "weight", limit: 365 })]);
       s.overview = overview; s.vitals.weight = weights;
@@ -421,8 +422,30 @@ class HealthAssistantPanel extends HTMLElement {
     const wide = !this._narrow && this._s.tab === "nutrition";
     content.innerHTML = `<div class="wrap ${wide ? "widewrap" : ""}">${this._view()}</div>`;
     content.scrollTop = scroll;
+    this._hydrateCharts(content);
     this._renderSheet();
     this._renderRest();
+  }
+
+  /** Draw chart placeholders at their real width, and again whenever they resize. */
+  _hydrateCharts(root) {
+    if (!root) return;
+    this._chartRO ||= new ResizeObserver((entries) => entries.forEach((en) => this._drawChart(en.target)));
+    this._chartEls ||= new Set();
+    for (const el of [...this._chartEls]) if (!el.isConnected) { this._chartRO.unobserve(el); this._chartEls.delete(el); }
+    root.querySelectorAll(".chartbox[data-chart]").forEach((el) => {
+      const spec = CHART_SPECS.get(el.dataset.chart);
+      if (!spec) return;
+      CHART_SPECS.delete(el.dataset.chart);
+      el._spec = spec; el.removeAttribute("data-chart");
+      this._chartEls.add(el); this._chartRO.observe(el);
+      this._drawChart(el);
+    });
+  }
+  _drawChart(el) {
+    const w = Math.floor(el.clientWidth);
+    if (!el._spec || !w || w === el._w) return;
+    el._w = w; el.innerHTML = svgLineChart(el._spec, w);
   }
 
   _head(title, right = "") {
@@ -573,7 +596,7 @@ class HealthAssistantPanel extends HTMLElement {
       ${ex.demo_url ? `<img class="demo" src="${esc(ex.demo_url)}" alt="${esc(ex.name)} demonstration" loading="lazy">` : ""}
       ${ex.instructions?.length ? `<h3>How to</h3><ol class="steps">${ex.instructions.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>` : ""}
       ${ex.tips?.length ? `<h3>Tips</h3><ul class="steps">${ex.tips.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}
-      ${pts.length > 1 ? `<h3>Estimated 1RM (${this._units.w})</h3>${lineChart(pts)}` : ""}
+      ${pts.length > 1 ? `<h3>Estimated 1RM</h3>${lineChart(pts.map((q) => ({ ...q, tip: `${fmtDate(new Date(q.x).toISOString())}: ${r1(q.y)} ${this._units.w}` })), { height: 150, best: true, fmt: (v) => `${r1(v)} ${this._units.w}` })}` : ""}
       <h3>History</h3>${rows || `<p class="muted">No sets logged yet.</p>`}`;
   }
 
@@ -682,7 +705,7 @@ class HealthAssistantPanel extends HTMLElement {
     return this._head("Workout") + `<div class="card hero">
         ${icon("mdi:dumbbell", "bigicon")}
         <h2>Ready to train?</h2>
-        ${s.program?.next ? `<div class="muted small">Next in your <b>${esc(s.program.active)}</b> program${s.program.last_done ? ` · last done ${esc(fmtDate(s.program.last_done))}` : ""}</div>
+        ${s.program?.next ? `
         <button class="btn primary big full" data-action="startWorkout" data-template="${esc(s.program.next.id)}">${icon("mdi:play")} Start ${esc(s.program.next.name)}</button>
         <button class="linklike small" data-action="startWorkout">Start an empty workout instead</button>`
         : `<button class="btn primary big full" data-action="startWorkout">${icon("mdi:plus")} Start empty workout</button>`}
@@ -902,9 +925,13 @@ class HealthAssistantPanel extends HTMLElement {
       return `<div class="bcol" title="${fmtDate(d.date + "T12:00:00")}: ${r0(d.kcal)} kcal${overM ? " · over maintenance" : ""}"><div class="bbar ${overM ? "overm" : over ? "over" : ""} ${d.date === today ? "today" : ""}" style="height:${h}%"></div><span>${"SMTWTFS"[dt.getDay()]}</span></div>`;
     }).join("");
     // Labels sit on opposite sides so they don't collide when the lines are close together.
-    const tl = (st.target ? `<div class="tline" style="bottom:${(st.target / max) * 100}%"><span>Target ${r0(st.target)}</span></div>` : "")
+    // Line labels sit above their line; when the two lines are close, the lower one's label
+    // goes underneath so they never stack.
+    const tP = st.target ? (st.target / max) * 100 : null, mP = st.maintenance ? (st.maintenance / max) * 100 : null;
+    const close = tP != null && mP != null && Math.abs(tP - mP) < 14;
+    const tl = (st.target ? `<div class="tline ${close && tP < mP ? "below" : ""}" style="bottom:${tP}%"><span>Target ${r0(st.target)}</span></div>` : "")
       + (st.maintenance && Math.round(st.maintenance) !== Math.round(st.target || 0)
-        ? `<div class="tline mline" style="bottom:${(st.maintenance / max) * 100}%"><span>Maintenance ${r0(st.maintenance)}</span></div>` : "");
+        ? `<div class="tline mline ${close && mP < tP ? "below" : ""}" style="bottom:${mP}%"><span>Maintenance ${r0(st.maintenance)}</span></div>` : "");
     const fw = st.fat_week;
     const fatCard = fw?.show ? (() => {
       const u = this._units, f = (lb) => u.imp ? lb : lb / 2.20462, unit = u.imp ? "lb" : "kg";
@@ -1077,7 +1104,9 @@ class HealthAssistantPanel extends HTMLElement {
           ${icon("mdi:arrow-right", "muted")}
           <div><div class="muted small">Target</div><div class="big">${r1(u.wOut(target))} <small>${u.w}</small></div></div></div>
         ${e.goal !== "maintain" ? `<div class="bar"><div class="fill p" style="width:${pct}%"></div></div><div class="muted small">${r0(pct)}% of the way · ${r1(Math.abs(u.wOut(cur - target)))} ${u.w} to go</div>` : ""}
-        ${pts.length > 1 ? lineChart(pts) : `<p class="muted small">Log your weight regularly to see your trend.</p>`}
+        ${pts.length > 1 ? lineChart(pts.map((q) => ({ ...q, tip: `${fmtDate(new Date(q.x).toISOString())}: ${r1(q.y)} ${u.w}` })), {
+          height: 160, fmt: (v) => `${r1(v)} ${u.w}`, floor0: false,
+          target: target != null && e.goal !== "maintain" ? { y: u.wOut(target), label: `Goal ${r1(u.wOut(target))}` } : null }) : `<p class="muted small">Log your weight regularly to see your trend.</p>`}
         <button class="btn primary full" data-action="openVital" data-type="weight">${icon("mdi:scale-bathroom")} Log weight</button>
       </div>
       <h3 class="section">Health stats</h3>
@@ -1099,15 +1128,25 @@ class HealthAssistantPanel extends HTMLElement {
         ${e.carbs_high_g ? `<div class="muted small">Carbs: ${esc(e.carb_level)} training (${esc(e.carb_level_desc).toLowerCase()}; ${r1(e.training_hours_day)} h/day average) → ${r0(e.carbs_low_g)}–${r0(e.carbs_high_g)} g a day${e.carbs_status === "below_range" ? ". Your calorie target is too low to fit the low end once protein and healthy fats are covered, so carbs are set as high as it allows." : e.carbs_status === "above_range" ? ". Your calorie target leaves extra calories even with carbs at the top of the range." : ""}</div>` : ""}
         ${manual ? `<div class="muted small">Calculated target: ${r0(e.target_auto)} kcal</div>` : e.daily_adjustment ? `<div class="muted small">${e.daily_adjustment < 0 ? "Deficit" : "Surplus"} of ${r0(Math.abs(e.daily_adjustment))} kcal/day for ${r1(u.wOut(p.goal_rate_kg_week, 2))} ${u.w}/week${e.target_floored ? " (raised to a safe minimum)" : ""}</div>` : ""}
       </div>
-      <h3 class="section">Settings</h3>
-      <div class="card list">
-        <button class="listrow" data-action="programPick">${icon("mdi:calendar-sync-outline")}<span>Training program</span><span class="muted">${esc(p.active_program || "None")}</span>${icon("mdi:chevron-right", "muted")}</button>
+      ${this._settingsHead()}
+      <div class="card list ${this._settingsOpen() ? "" : "hidden"}">
+        <button class="listrow" data-action="programPick">${icon("mdi:calendar-sync-outline")}<span>Training program</span><span class="muted">${esc(this._s.program?.active || (p.active_program?.startsWith("builtin:") ? "Built-in" : p.active_program) || "None")}</span>${icon("mdi:chevron-right", "muted")}</button>
         <button class="listrow" data-action="toggleBarcode">${icon("mdi:barcode-scan")}<span>Barcode scanner in Add food</span><span class="muted">${p.barcode_scanner ? "On" : "Off"}</span>${icon(p.barcode_scanner ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline", p.barcode_scanner ? "accent" : "muted")}</button>
         <button class="listrow" data-action="workoutSettings">${icon("mdi:timer-cog-outline")}<span>Phone, rest timer & Apple Health</span><span class="muted">${fmtRest(p.rest_default_s ?? 120)}${p.live_activity_notify ? " · iPhone" : ""}</span>${icon("mdi:chevron-right", "muted")}</button>
         <button class="listrow" data-action="editProfile">${icon("mdi:account-edit-outline")}<span>Body & goal</span><span></span>${icon("mdi:chevron-right", "muted")}</button>
         ${this._hass?.user?.is_admin ? `<button class="listrow" data-action="linkUser">${icon("mdi:account-key-outline")}<span>Home Assistant user</span><span class="muted">${esc(this._linkedName())}</span>${icon("mdi:chevron-right", "muted")}</button>` : ""}
         <button class="listrow" data-action="importOpen">${icon("mdi:database-import-outline")}<span>Import workout history</span><span class="muted">Strong</span>${icon("mdi:chevron-right", "muted")}</button>
       </div>`;
+  }
+
+  /** Settings start collapsed; the choice is remembered on this device. */
+  _settingsOpen() {
+    try { return localStorage.getItem("ha-health-settings-open") === "1"; } catch (_) { return false; }
+  }
+  _settingsHead() {
+    const open = this._settingsOpen();
+    return `<button class="sectiontoggle" data-action="toggleSettings" aria-expanded="${open}">
+      <h3>Settings</h3>${open ? "" : `<span class="muted small">Program, phone, body & goal, import…</span>`}${icon(open ? "mdi:chevron-up" : "mdi:chevron-down", "muted")}</button>`;
   }
 
   _sheetVital(sh) {
@@ -1434,6 +1473,7 @@ class HealthAssistantPanel extends HTMLElement {
         <button class="iconbtn close" data-action="closeSheet" aria-label="Close">${icon("mdi:close")}</button>
         <div class="sheetbody">${body}</div></div>`;
     el.querySelector(".sheetbody").scrollTop = prevScroll;
+    this._hydrateCharts(el);
   }
 
   /* Swipe a sheet down to dismiss (from the grab handle, or anywhere when scrolled to the top). */
@@ -1805,20 +1845,27 @@ class HealthAssistantPanel extends HTMLElement {
           s.mealOpen[`${s.day}|${d.meal}`] = !this._mealOpen(d.meal);
           this._render(); break;
         }
+        case "toggleSettings": {
+          try { localStorage.setItem("ha-health-settings-open", this._settingsOpen() ? "0" : "1"); } catch (_) { /* storage off */ }
+          this._render(); break;
+        }
         case "programPick": {
           const info = await this.ws("program/next");
           const cur = this._s.overview.profile.active_program || null;
-          const set = async (name) => {
+          const set = async (name, label = name) => {
             await this.ws("profile/update", { changes: { active_program: name } });
             await this._refreshOverview(); s.program = await this.ws("program/next"); this._render();
-            this._toast(name ? `${name} is your active program` : "No program: Start workout opens an empty workout");
+            this._toast(name ? `${label} is your active program` : "No program: Start workout opens an empty workout");
           };
           const counts = Object.fromEntries(info.programs.map((n) => [n, (s.templates || []).filter((t) => (t.program || "").toLowerCase() === n.toLowerCase()).length]));
+          const builtin = info.builtin_programs || [];
           this._actionSheet("Training program", [
-            ...info.programs.map((n) => ({ label: n, sub: `${counts[n]} template${counts[n] === 1 ? "" : "s"}`, icon: "mdi:calendar-sync-outline",
+            ...info.programs.map((n) => ({ label: n, sub: `Your templates · ${counts[n]} day${counts[n] === 1 ? "" : "s"}`, icon: "mdi:calendar-sync-outline",
               on: (cur || "").toLowerCase() === n.toLowerCase(), run: () => set(n) })),
+            ...builtin.map((b) => ({ label: b.name, sub: `Built-in · ${b.templates.length} day${b.templates.length === 1 ? "" : "s"}${b.description ? ` · ${b.description}` : ""}`,
+              icon: "mdi:star-four-points-outline", on: cur === b.key, run: () => set(b.key, b.name) })),
             { label: "No program", sub: "Start workout opens an empty workout", icon: "mdi:close-circle-outline", on: !cur, run: () => set(null) },
-          ], info.programs.length ? "Start workout opens the template you've done least recently, so each one comes round in turn."
+          ], info.programs.length || builtin.length ? "Start workout opens the program's day you've done least recently, so each one comes round in turn."
             : "No programs yet. Give some templates a program name in Workout → Templates → edit.");
           break;
         }
@@ -2165,19 +2212,95 @@ function ringChart(value, target) {
     <circle cx="60" cy="60" r="${R}" class="ringfg ${over ? "over" : ""}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 60 60)"/></svg>`;
 }
 
-function lineChart(pts) {
-  const W = 320, H = 110, P = 8;
-  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const sx = (x) => P + ((x - x0) / (x1 - x0 || 1)) * (W - 2 * P);
-  const sy = (y) => H - P - ((y - y0) / (y1 - y0 || 1)) * (H - 2 * P - 14);
+/* --- Line charts drawn at the box's real pixel size (never stretched), redrawn on resize.
+   Rounded y-axis ticks, date labels that never collide, the latest value called out. */
+function niceNum(x, round) {
+  const e = Math.floor(Math.log10(x)), f = x / 10 ** e;
+  const nf = round ? (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) : (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10);
+  return nf * 10 ** e;
+}
+function niceScale(min, max, ticks = 4) {
+  if (!(max > min)) { const d = Math.abs(min) * 0.05 || 1; min -= d; max += d; }
+  const step = niceNum(niceNum(max - min, false) / (ticks - 1), true);
+  return { lo: Math.floor(min / step) * step, hi: Math.ceil(max / step) * step, step };
+}
+let CHART_SEQ = 0;
+/**
+ * spec: { points: [{x: ms, y, tip?}], height, fmt(y) for labels, xDomain?: [t0, t1],
+ *         target?: {y, label}, best?: true (mark the highest point), floor0?: false }
+ */
+function svgLineChart(spec, W) {
+  const H = spec.height || 150, pts = spec.points, fmt = spec.fmt || ((v) => String(Math.round(v * 10) / 10));
+  if (!pts.length || W < 60) return "";
+  const id = `c${++CHART_SEQ}`;
+  const ys = pts.map((p) => p.y);
+  let min = Math.min(...ys), max = Math.max(...ys);
+  const t = spec.target;
+  // Show the goal line only if it fits without flattening your data.
+  const span = max - min || Math.abs(max) * 0.05 || 1;
+  const showTarget = t && t.y >= min - span * 1.5 && t.y <= max + span * 1.5;
+  if (showTarget) { min = Math.min(min, t.y); max = Math.max(max, t.y); }
+  const padY = (max - min) * 0.06;
+  const sc = niceScale(Math.max(spec.floor0 === false ? -Infinity : 0, min - padY), max + padY, H >= 140 ? 4 : 3);
+  const ticks = [];
+  for (let v = sc.lo; v <= sc.hi + sc.step / 2; v += sc.step) ticks.push(v);
+  const dec = sc.step < 1 ? (sc.step < 0.1 ? 2 : 1) : 0;
+  const tickLabel = (v) => v.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const PL = Math.max(...ticks.map((v) => tickLabel(v).length)) * 6.6 + 12, PR = 14, PT = 16, PB = 24;
+  const [t0, t1] = spec.xDomain || [pts[0].x, pts[pts.length - 1].x];
+  const pw = W - PL - PR, ph = H - PT - PB;
+  const sx = (x) => PL + (t1 > t0 ? ((x - t0) / (t1 - t0)) * pw : pw / 2);
+  const sy = (y) => PT + (1 - (y - sc.lo) / (sc.hi - sc.lo || 1)) * ph;
+  const grid = ticks.map((v) => `<line x1="${PL}" x2="${W - PR}" y1="${sy(v).toFixed(1)}" y2="${sy(v).toFixed(1)}" class="cg"/>
+    <text x="${PL - 8}" y="${(sy(v) + 3.5).toFixed(1)}" class="cl" text-anchor="end">${tickLabel(v)}</text>`).join("");
+  // Dates: as many as fit (about one per 80 px), evenly spaced, the ends anchored inside.
+  const span_ms = t1 - t0, yearly = span_ms > 300 * 864e5;
+  const dfmt = (ms) => new Date(ms).toLocaleDateString(undefined, yearly ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
+  const nx = span_ms > 0 ? Math.max(2, Math.min(5, Math.floor(pw / 80))) : 1;
+  const xl = Array.from({ length: nx }, (_, i) => {
+    const ms = nx === 1 ? t0 : t0 + (span_ms * i) / (nx - 1);
+    const anchor = nx === 1 ? "middle" : i === 0 ? "start" : i === nx - 1 ? "end" : "middle";
+    return `<text x="${sx(ms).toFixed(1)}" y="${H - 6}" class="cl" text-anchor="${anchor}">${dfmt(ms)}</text>`;
+  }).join("");
   const line = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("");
-  const area = `${line}L${sx(x1).toFixed(1)},${H - P}L${sx(x0).toFixed(1)},${H - P}Z`;
+  const base = (PT + ph).toFixed(1);
+  const area = pts.length > 1 ? `<path d="${line}L${sx(pts[pts.length - 1].x).toFixed(1)},${base}L${sx(pts[0].x).toFixed(1)},${base}Z" fill="url(#${id}g)"/>` : "";
+  const best = spec.best ? pts.reduce((a, b) => (b.y > a.y ? b : a)) : null;
   const last = pts[pts.length - 1];
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" preserveAspectRatio="none">
-    <path d="${area}" class="area"/><path d="${line}" class="line"/>
-    <circle cx="${sx(last.x)}" cy="${sy(last.y)}" r="3.5" class="dot"/>
-    <text x="${P}" y="12" class="lbl">${r1(y1)}</text><text x="${P}" y="${H - P - 2}" class="lbl">${r1(y0)}</text></svg>`;
+  const dots = (pts.length <= 40 ? pts : [last]).map((p) => {
+    const cls = p === best ? "cd best" : p === last ? "cd last" : "cd";
+    return `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="${p === last || p === best ? 4.5 : 2.6}" class="${cls}">${p.tip ? `<title>${p.tip}</title>` : ""}</circle>`;
+  }).join("");
+  // Latest value in a small label above its dot (below if it would leave the chart).
+  const lv = fmt(last.y), lw = lv.length * 6.8 + 12;
+  let lx = Math.min(Math.max(sx(last.x) - lw / 2, PL), W - PR - lw + 6);
+  let ly = sy(last.y) - 24; if (ly < 1) ly = sy(last.y) + 10;
+  const callout = `<g class="cv"><rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lw.toFixed(1)}" height="17" rx="8.5"/><text x="${(lx + lw / 2).toFixed(1)}" y="${(ly + 12.5).toFixed(1)}" text-anchor="middle">${lv}</text></g>`;
+  const goal = showTarget ? `<line x1="${PL}" x2="${W - PR}" y1="${sy(t.y).toFixed(1)}" y2="${sy(t.y).toFixed(1)}" class="ct"/>
+    <text x="${W - PR}" y="${(sy(t.y) - 5).toFixed(1)}" class="ctl" text-anchor="end">${t.label || ""}</text>` : "";
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="lchart" role="img">
+    <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--chart-color)" stop-opacity=".28"/><stop offset="1" stop-color="var(--chart-color)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${goal}${area}<path d="${line}" class="cline"/>${dots}${callout}${xl}</svg>`;
+}
+const CHART_CSS = `
+.chartbox { width:100%; position:relative; margin:8px 0 4px; --chart-color: var(--primary-color, #03a9f4); }
+.lchart { display:block; overflow:visible; font-variant-numeric:tabular-nums; }
+.lchart .cg { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-width:1; stroke-dasharray:2 3; }
+.lchart .cl { font-size:11px; fill: var(--secondary-text-color, #727272); }
+.lchart .cline { fill:none; stroke: var(--chart-color); stroke-width:2.4; stroke-linejoin:round; stroke-linecap:round; }
+.lchart .cd { fill: var(--card-background-color, #fff); stroke: var(--chart-color); stroke-width:2; }
+.lchart .cd.last { fill: var(--chart-color); stroke: var(--card-background-color, #fff); stroke-width:2; }
+.lchart .cd.best { fill:#ffcc00; stroke:#ff9500; }
+.lchart .cv rect { fill: var(--chart-color); } .lchart .cv text { font-size:11px; font-weight:600; fill:#fff; }
+.lchart .ct { stroke:#34c759; stroke-width:1.5; stroke-dasharray:5 4; } .lchart .ctl { font-size:11px; font-weight:600; fill:#248a3d; }
+`;
+
+/** A chart placeholder; the panel draws it once it knows the box's width (see _hydrateCharts). */
+const CHART_SPECS = new Map();
+function lineChart(points, opts = {}) {
+  const key = `k${++CHART_SEQ}`;
+  CHART_SPECS.set(key, { points, ...opts });
+  return `<div class="chartbox" data-chart="${key}" style="height:${opts.height || 150}px"></div>`;
 }
 
 /* ================================================================= styles */
@@ -2258,6 +2381,10 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .iconbtn[disabled] { opacity:.3; }
 .linklike { text-align:left; }
 .observed p { margin:.5em 0; }
+.sectiontoggle { display:flex; align-items:center; gap:8px; width:100%; text-align:left; color:inherit; font:inherit; background:none; border:0; cursor:pointer; margin:22px 0 8px; padding:4px 4px; }
+.sectiontoggle h3 { margin:0; } .sectiontoggle ha-icon { margin-left:auto; --mdc-icon-size:22px; }
+.sectiontoggle .muted { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.card.list.hidden { display:none; }
 .tplname { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
 .hero .linklike { display:block; margin:8px auto 0; color:var(--hp-accent); }
 .pill { font-size:.72rem; font-weight:600; padding:2px 9px; border-radius:999px; background:var(--hp-fill); color:var(--hp-muted); white-space:nowrap; }
@@ -2392,7 +2519,7 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .avg thead th { border-top:0; font-size:.75rem; color:var(--hp-muted); font-weight:600; }
 .avg tbody th { text-align:left; font-weight:500; }
 .avg td { font-weight:600; }
-.bars { padding-bottom:18px; }
+.bars { padding-bottom:18px; padding-top:8px; }
 .plot { position:relative; display:flex; align-items:flex-end; gap:4px; height:130px; }
 .bcol { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
 .bcol span { position:absolute; bottom:-18px; font-size:.65rem; color:var(--hp-muted); }
@@ -2400,12 +2527,13 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .bbar.today { background:var(--hp-accent); } .bbar.over { background:#ff9500; } .bbar.overm { background:#ff3b30; }
 .tline.mline { border-top-style:dotted; border-top-color:#ff3b30; }
 .tline.mline span { right:auto; left:0; color:#ff3b30; }
-.blegend { display:flex; gap:12px; flex-wrap:wrap; margin-top:4px; }
+.blegend { display:flex; gap:2px 12px; flex-wrap:wrap; margin-top:4px; }
 .blegend .sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; background:color-mix(in srgb, var(--hp-accent) 50%, transparent); }
 .blegend .sw.over { background:#ff9500; } .blegend .sw.overm { background:#ff3b30; }
 .fatweek .small ha-icon { --mdc-icon-size:16px; color:#ff9500; vertical-align:-3px; }
 .tline { position:absolute; left:0; right:0; border-top:1.5px dashed var(--hp-muted); opacity:.7; z-index:1; pointer-events:none; }
-.tline span { position:absolute; right:0; top:-15px; font-size:.65rem; color:var(--hp-muted); }
+.tline span { position:absolute; right:0; top:-17px; font-size:.65rem; line-height:14px; color:var(--hp-muted); background:var(--hp-card); padding:0 5px; border-radius:7px; font-variant-numeric:tabular-nums; }
+.tline.below span { top:3px; }
 .minitiles { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .filepick { display:flex; align-items:center; justify-content:center; gap:8px; padding:18px; border:2px dashed var(--hp-line); border-radius:14px; color:var(--hp-accent); font-weight:600; cursor:pointer; margin:10px 0; }
 .importsum { border-color:var(--hp-accent); }
@@ -2425,6 +2553,8 @@ label.inline { flex-direction:row; align-items:center; gap:8px; } label.inline s
 
 /* ---------- profile ---------- */
 .weights { display:flex; align-items:center; justify-content:space-around; margin:14px 0 8px; text-align:center; }
+${CHART_CSS}
+.chartbox { --chart-color: var(--hp-accent); } .lchart .cd { fill: var(--hp-card); } .lchart .cd.last { stroke: var(--hp-card); }
 .chart { width:100%; height:110px; margin:10px 0 4px; } .chart .line { fill:none; stroke:var(--hp-accent); stroke-width:2.5; vector-effect:non-scaling-stroke; }
 .chart .area { fill:color-mix(in srgb, var(--hp-accent) 14%, transparent); } .chart .dot { fill:var(--hp-accent); } .chart .lbl { font-size:10px; fill:var(--hp-muted); }
 .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:10px; }

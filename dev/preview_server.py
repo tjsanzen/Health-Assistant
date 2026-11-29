@@ -26,7 +26,7 @@ DATA_FILE = os.path.join(HERE, "dev_data.json")
 pkg = types.ModuleType("hp")
 pkg.__path__ = [PKG]
 sys.modules["hp"] = pkg
-for name in ("const", "calculations", "library", "model", "food_db", "strong_import"):
+for name in ("const", "calculations", "library", "model", "food_db", "strong_import", "programs"):
     spec = importlib.util.spec_from_file_location(f"hp.{name}", os.path.join(PKG, f"{name}.py"))
     mod = importlib.util.module_from_spec(spec)
     sys.modules[f"hp.{name}"] = mod
@@ -107,7 +107,8 @@ def save() -> None:
 
 
 M = model_mod.HealthModel(DATA, save, lambda: datetime.now().astimezone(), library=library.all,
-                          emit=lambda ev, payload: print(f"[live activity] {ev}"))
+                          emit=lambda ev, payload: print(f"[live activity] {ev}"),
+                          programs=sys.modules["hp.programs"].BuiltinPrograms(library.all).all)
 save()
 
 C = {
@@ -124,6 +125,7 @@ C = {
     "food/recent": lambda m: {"recent": m.data["recent_foods"], "custom": m.data["custom_foods"]},
     "food/day": lambda m, date=None: m.food_day(date),
     "water/set": lambda m, date, cups: m.set_water(date, cups),
+    "learn": lambda m: m.learn(),
     "program/next": lambda m: m.next_in_program(),
     "food/log": lambda m, entry: m.add_food(entry),
     "food/update": lambda m, entry_id, changes: m.update_food(entry_id, changes),
@@ -136,6 +138,7 @@ C = {
     "exercises/list": lambda m: m.exercises(),
     "exercises/create": lambda m, exercise: m.add_exercise(exercise),
     "exercises/history": lambda m, exercise_id: m.exercise_history(exercise_id),
+    "exercises/progress": lambda m, exercise, days=None: m.exercise_progress(exercise, days),
     "exercises/last": lambda m, exercise_ids: {e: m.last_info(e) for e in exercise_ids},
     "rest/set": lambda m, ends_at, total=None, exercise_id=None, next=None: m.set_rest(ends_at, total, exercise_id, next),
     "notify/targets": lambda m: ["mobile_app_demo_iphone"],

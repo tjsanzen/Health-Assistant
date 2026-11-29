@@ -1,0 +1,23 @@
+{
+  "_comment": "Example of a built-in program. Files starting with _ are ignored; copy this to e.g. full_body_3.json to ship it. It never appears in Templates — turn it on in Profile → Training program.",
+  "id": "example_full_body",
+  "name": "Full Body, 3 Days (example)",
+  "description": "Three full-body days that rotate: squat, press and pull each session.",
+  "templates": [
+    {"id": "a", "name": "Full Body A", "exercises": [
+      {"exercise_id": "squat", "rest_s": 150, "sets": [{"type": "warmup", "reps": 8}, {"type": "working", "reps": 5}, {"type": "working", "reps": 5}, {"type": "working", "reps": 5}]},
+      {"exercise_id": "bench_press", "rest_s": 120, "sets": [{"type": "working", "reps": 8}, {"type": "working", "reps": 8}, {"type": "working", "reps": 8}]},
+      {"exercise_id": "barbell_row", "rest_s": 120, "sets": [{"type": "working", "reps": 8}, {"type": "working", "reps": 8}, {"type": "working", "reps": 8}]}
+    ]},
+    {"id": "b", "name": "Full Body B", "exercises": [
+      {"exercise_id": "deadlift", "rest_s": 180, "sets": [{"type": "warmup", "reps": 5}, {"type": "working", "reps": 5}, {"type": "working", "reps": 5}]},
+      {"exercise_id": "overhead_press", "rest_s": 120, "sets": [{"type": "working", "reps": 8}, {"type": "working", "reps": 8}, {"type": "working", "reps": 8}]},
+      {"exercise_id": "lat_pulldown", "rest_s": 90, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]}
+    ]},
+    {"id": "c", "name": "Full Body C", "exercises": [
+      {"exercise_id": "leg_press", "rest_s": 120, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]},
+      {"exercise_id": "incline_db_press", "rest_s": 90, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]},
+      {"exercise_id": "seated_cable_row", "rest_s": 90, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]}
+    ]}
+  ]
+}
