@@ -123,6 +123,7 @@ C = {
     "food/barcode": lambda m, code: db.barcode(code),
     "food/recent": lambda m: {"recent": m.data["recent_foods"], "custom": m.data["custom_foods"]},
     "food/day": lambda m, date=None: m.food_day(date),
+    "water/set": lambda m, date, cups: m.set_water(date, cups),
     "food/log": lambda m, entry: m.add_food(entry),
     "food/update": lambda m, entry_id, changes: m.update_food(entry_id, changes),
     "food/delete": lambda m, entry_id: m.delete_food(entry_id),

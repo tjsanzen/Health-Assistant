@@ -949,7 +949,7 @@ class HealthAssistantPanel extends HTMLElement {
     const done = w.cups >= w.goal_cups;
     return `<div class="card water"><div class="row between"><h3>${icon("mdi:cup-water")} Water</h3>
         <span class="small ${done ? "ok" : "muted"}">${done ? "Goal reached · " : ""}${amt(w.cups * w.cup_oz)} of ${amt(w.goal_oz)}</span></div>
-      <div class="cups">${cups}</div>
+      <div class="cups" style="--n:${Math.min(shown, 10)}">${cups}</div>
       <div class="muted xsmall">Each glass is ${amt(w.cup_oz)}. Goal: ${why}.</div></div>`;
   }
 
@@ -2332,13 +2332,15 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .fill { height:100%; border-radius:4px; background:var(--hp-accent); transition:width .4s; }
 .fill.p { background:#ff3b30; } .fill.c { background:#ff9500; } .fill.f { background:#af52de; } .fill.fb { background:#34c759; }
 .meal h3 { margin:0; }
-.water h3 ha-icon { --mdc-icon-size:20px; color:#48c1ec; vertical-align:-3px; }
+.water h3 { margin:0; display:flex; align-items:center; gap:6px; }
+.water h3 ha-icon { --mdc-icon-size:20px; color:#48c1ec; }
 .water .ok { color:#248a3d; font-weight:600; }
-.cups { display:flex; flex-wrap:wrap; gap:6px 4px; margin:10px 0 6px; }
-.cup { width:34px; height:52px; padding:2px; color:var(--hp-muted); border-radius:8px; transition:transform .12s; -webkit-tap-highlight-color:transparent; }
+.cups { display:grid; grid-template-columns:repeat(var(--n, 8), minmax(0, 1fr)); justify-items:center; align-items:end; gap:10px 4px; margin:14px 0 10px; }
+.cup { width:82%; max-width:40px; aspect-ratio:74.7 / 122.88; padding:0; color:var(--hp-muted); border-radius:8px; transition:transform .12s; -webkit-tap-highlight-color:transparent; }
 .cup.full { color:var(--hp-text); } .cup.extra:not(.full) { opacity:.45; }
 .cup:active { transform:scale(.9); }
 .cup .glass { width:100%; height:100%; display:block; }
+.water .xsmall { text-align:center; }
 .mealhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .mealtoggle { display:flex; align-items:center; gap:6px; flex:1; min-width:0; text-align:left; color:inherit; font:inherit; padding:2px 0; background:none; border:0; cursor:pointer; }
 .mealtoggle.static { cursor:default; }
