@@ -30,6 +30,8 @@ PROFILE_FIELDS = {
     "rest_default_s", "live_activity_notify", "rest_sound",
     # Nutrition: barcode scanner in Add food (off until turned on in Profile)
     "barcode_scanner",
+    # Workouts: program whose templates "Start workout" cycles through (None = empty workout)
+    "active_program",
     # iPhone: step sensor from the Companion app, and Apple Health export
     "steps_sensor", "apple_health_export", "apple_health_shortcut",
 }
@@ -1187,11 +1189,49 @@ class HealthModel:
                            "weight": s.get("weight")} for s in e.get("sets", [])]}
                 for e in tpl.get("exercises", [])
             ],
+            "program": " ".join(str(tpl.get("program") or "").split()) or None,
         }
-        self.data["templates"] = [t for t in self.data["templates"] if t["id"] != item["id"]]
-        self.data["templates"].append(item)
+        # Edit in place so a template keeps its spot (programs use this order for ties).
+        idx = next((i for i, t in enumerate(self.data["templates"]) if t["id"] == item["id"]), None)
+        if idx is None:
+            self.data["templates"].append(item)
+        else:
+            self.data["templates"][idx] = item
         self._changed()
         return item
+
+    # --------------------------------------------------------------- programs
+    def programs(self) -> list[str]:
+        """Program names in use, A–Z (case-insensitive; the first spelling wins)."""
+        seen: dict[str, str] = {}
+        for t in self.data["templates"]:
+            if t.get("program"):
+                seen.setdefault(t["program"].lower(), t["program"])
+        return sorted(seen.values(), key=str.lower)
+
+    def next_in_program(self) -> dict:
+        """Which template "Start workout" should open for the active program: the one done
+        least recently (never done comes first, in the order the templates were created),
+        so a program's templates come round evenly."""
+        prog = self.profile.get("active_program")
+        tpls = [t for t in self.data["templates"] if prog and (t.get("program") or "").lower() == prog.lower()]
+        out = {"active": prog if tpls else None, "programs": self.programs(), "next": None,
+               "last_done": None, "count": len(tpls)}
+        if not tpls:
+            return out
+        last: dict[str, str] = {}
+        done = list(self.data["workouts"])
+        if self.data.get("active_workout"):
+            done.append(self.data["active_workout"])
+        for w in done:
+            # Started from the template, or (imported / older workouts) has the same name.
+            for t in tpls:
+                if w.get("template_id") == t["id"] or (not w.get("template_id") and (w.get("name") or "").strip().lower() == t["name"].lower()):
+                    if w["started_at"] > last.get(t["id"], ""):
+                        last[t["id"]] = w["started_at"]
+        nxt = min(enumerate(tpls), key=lambda it: (last.get(it[1]["id"], ""), it[0]))[1]
+        out.update(next=nxt, last_done=last.get(nxt["id"]))
+        return out
 
     def template_from_workout(self, workout_id: str, name: str | None = None) -> dict:
         w = self.workout(workout_id)

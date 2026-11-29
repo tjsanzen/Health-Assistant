@@ -482,3 +482,32 @@ def test_water():
     assert m.water_day(day)["goal_oz"] == 112 + 24
     assert m.set_water(day, 0)["oz"] == 0 and day not in m.data["water_log"]
     assert m.food_day(day)["water"]["goal_cups"] == 12
+
+
+def test_program_cycles_templates():
+    m, clock, _ = make()
+    ex = [{"exercise_id": "bench_press", "sets": [{"type": "working", "reps": 5}]}]
+    push = m.save_template({"name": "Push", "program": "PPL", "exercises": ex})
+    pull = m.save_template({"name": "Pull", "program": " ppl ", "exercises": ex})
+    legs = m.save_template({"name": "Legs", "program": "PPL", "exercises": ex})
+    m.save_template({"name": "Other", "exercises": ex})
+    assert m.programs() == ["PPL"]
+    assert m.next_in_program()["next"] is None  # no active program yet
+    m.update_profile({"active_program": "PPL"})
+    order = []
+    for day in range(6):
+        clock.t = datetime(2026, 11, 1 + day, 9)
+        nxt = m.next_in_program()["next"]
+        order.append(nxt["name"])
+        m.start_workout(nxt["id"])
+        m.finish_workout()
+    assert order == ["Push", "Pull", "Legs", "Push", "Pull", "Legs"]
+    # Skipping ahead manually: doing Legs out of turn makes Push (oldest) next, then Pull
+    clock.t = datetime(2026, 11, 8, 9)
+    m.start_workout(legs["id"]); m.finish_workout()
+    assert m.next_in_program()["next"]["name"] == "Push"
+    # Editing a template keeps its place in the cycle order
+    m.save_template({**pull, "notes": "edited"})
+    assert [t["name"] for t in m.data["templates"]][:3] == ["Push", "Pull", "Legs"]
+    m.update_profile({"active_program": "Gone"})
+    assert m.next_in_program()["active"] is None

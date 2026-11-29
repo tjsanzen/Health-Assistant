@@ -289,6 +289,7 @@ class HealthAssistantPanel extends HTMLElement {
     const s = this._s;
     if (s.tab === "learn") [s.learn, s.lessons] = await Promise.all([this.ws("learn"), this.ws("lessons/list")]);
     if (s.tab === "workout" && !s.active) {
+      s.program = await this.ws("program/next");
       if (s.historyMode === "workouts" && !s.workouts) {
         const res = await this.ws("workout/list", { offset: 0, limit: 20 });
         s.workouts = res.items; s.workoutsTotal = res.total;
@@ -637,7 +638,7 @@ class HealthAssistantPanel extends HTMLElement {
     const [chip, note] = notes[`${o.goal}:${o.direction}`] || notes[`maintain:${o.direction}`];
     const formula = o.formula_maintenance && Math.abs(o.formula_maintenance - m) >= 100
       ? ` The calculation from your profile estimates ${kc(o.formula_maintenance)}, so your body may be burning ${m > o.formula_maintenance ? "more" : "less"} than the formula expects.` : "";
-    return `<div class="card observed ${o.tone}"><div class="row between"><h3>${icon("mdi:scale-bathroom")} Maintenance Calories</h3><span class="chip ${o.tone}">${chip}</span></div>
+    return `<div class="card observed ${o.tone}"><div class="row between"><h3>${icon("mdi:scale-bathroom")} Maintenance Calories</h3><span class="pill ${o.tone}">${chip}</span></div>
       <p>Based on your weight and food tracking in the past month, we estimate your maintenance calorie point is <b>${r0(m)} calories per day</b>. You ate an average of ${r0(o.avg_kcal)} calories per day over the past 30 days and ${moved}.</p>
       <p class="muted small">${esc(note)}${esc(formula)}</p>
       <div class="muted xsmall">Weight change over ${o.days} days (${o.start_weigh_ins} + ${o.end_weigh_ins} weigh-ins averaged), at 3,600 calories per lb.</div></div>`;
@@ -665,8 +666,9 @@ class HealthAssistantPanel extends HTMLElement {
   _viewWorkout() {
     const s = this._s;
     if (s.active) return this._viewActive();
+    const nextId = s.program?.next?.id;
     const tpls = (s.templates || []).map((t) => `<div class="card tpl">
-        <div class="row between"><b>${esc(t.name)}</b>
+        <div class="row between"><span class="tplname"><b>${esc(t.name)}</b>${t.program ? `<span class="pill">${esc(t.program)}</span>` : ""}${t.id === nextId ? `<span class="pill positive">Up next</span>` : ""}</span>
           <div class="row"><button class="iconbtn sm" data-action="editTemplate" data-id="${t.id}" aria-label="Edit">${icon("mdi:pencil")}</button>
           <button class="iconbtn sm" data-action="deleteTemplate" data-id="${t.id}" aria-label="Delete">${icon("mdi:delete-outline")}</button></div></div>
         <div class="muted small">${t.exercises.map((e) => `${e.sets.length} × ${esc(this._exName(e.exercise_id))}`).join(" · ") || "No exercises"}</div>
@@ -680,7 +682,10 @@ class HealthAssistantPanel extends HTMLElement {
     return this._head("Workout") + `<div class="card hero">
         ${icon("mdi:dumbbell", "bigicon")}
         <h2>Ready to train?</h2>
-        <button class="btn primary big full" data-action="startWorkout">${icon("mdi:plus")} Start empty workout</button>
+        ${s.program?.next ? `<div class="muted small">Next in your <b>${esc(s.program.active)}</b> program${s.program.last_done ? ` · last done ${esc(fmtDate(s.program.last_done))}` : ""}</div>
+        <button class="btn primary big full" data-action="startWorkout" data-template="${esc(s.program.next.id)}">${icon("mdi:play")} Start ${esc(s.program.next.name)}</button>
+        <button class="linklike small" data-action="startWorkout">Start an empty workout instead</button>`
+        : `<button class="btn primary big full" data-action="startWorkout">${icon("mdi:plus")} Start empty workout</button>`}
       </div>${seg}${body}`;
   }
 
@@ -1096,6 +1101,7 @@ class HealthAssistantPanel extends HTMLElement {
       </div>
       <h3 class="section">Settings</h3>
       <div class="card list">
+        <button class="listrow" data-action="programPick">${icon("mdi:calendar-sync-outline")}<span>Training program</span><span class="muted">${esc(p.active_program || "None")}</span>${icon("mdi:chevron-right", "muted")}</button>
         <button class="listrow" data-action="toggleBarcode">${icon("mdi:barcode-scan")}<span>Barcode scanner in Add food</span><span class="muted">${p.barcode_scanner ? "On" : "Off"}</span>${icon(p.barcode_scanner ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline", p.barcode_scanner ? "accent" : "muted")}</button>
         <button class="listrow" data-action="workoutSettings">${icon("mdi:timer-cog-outline")}<span>Phone, rest timer & Apple Health</span><span class="muted">${fmtRest(p.rest_default_s ?? 120)}${p.live_activity_notify ? " · iPhone" : ""}</span>${icon("mdi:chevron-right", "muted")}</button>
         <button class="listrow" data-action="editProfile">${icon("mdi:account-edit-outline")}<span>Body & goal</span><span></span>${icon("mdi:chevron-right", "muted")}</button>
@@ -1241,7 +1247,10 @@ class HealthAssistantPanel extends HTMLElement {
         </div></div>`;
     }).join("");
     return `<h2>${t.id ? "Edit" : "New"} template</h2><div class="form">
-      <label>Name<input data-tpl="name" value="${esc(t.name || "")}" placeholder="e.g. Push Day"></label></div>
+      <label>Name<input data-tpl="name" value="${esc(t.name || "")}" placeholder="e.g. Push Day"></label>
+      <label>Program (optional)<input data-tpl="program" list="programlist" value="${esc(t.program || "")}" placeholder="e.g. Push Pull Legs" autocomplete="off">
+        <datalist id="programlist">${(this._s.program?.programs || []).map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist></label>
+      <p class="muted xsmall">Templates with the same program name are cycled through by Start workout when that program is active (Profile → Training program).</p></div>
       ${exs || `<p class="muted">No exercises yet.</p>`}
       <button class="btn ghost full" data-action="tplAddExercise">${icon("mdi:plus")} Add exercise</button>
       <button class="btn primary full" data-action="tplSave">Save template</button>`;
@@ -1696,7 +1705,7 @@ class HealthAssistantPanel extends HTMLElement {
         case "discardWorkout":
           if (!(await this._confirm("Discard workout?", "Everything logged in this workout will be lost.", "Discard", true))) break;
           clearTimeout(this._saveTimer); this._saveTimer = null;
-          await this.ws("workout/discard"); s.active = null; this._render(); break;
+          await this.ws("workout/discard"); s.active = null; s.program = await this.ws("program/next"); this._render(); break;
         case "addExercise": this._openPicker("Add exercise", async (id) => { await this._addExercise(id); this._render(); }); break;
         case "pickExercise": { const sh = this._sheet; s.sheets.pop(); this._renderSheet(); await sh.onPick(d.id); break; }
         case "exMuscle": this._sheet.muscle = d.m; this._renderSheet(); break;
@@ -1740,7 +1749,8 @@ class HealthAssistantPanel extends HTMLElement {
         case "editTemplate": this._openSheet({ kind: "template", tpl: structuredClone(s.templates.find((t) => t.id === d.id)) }); break;
         case "deleteTemplate":
           if (!(await this._confirm("Delete template?", "Past workouts aren't affected.", "Delete", true))) break;
-          await this.ws("templates/delete", { template_id: d.id }); s.templates = await this.ws("templates/list"); this._render(); break;
+          await this.ws("templates/delete", { template_id: d.id });
+          [s.templates, s.program] = await Promise.all([this.ws("templates/list"), this.ws("program/next")]); this._render(); break;
         case "tplAddExercise": {
           const tsh = this._sheet;
           this._openPicker("Add exercise", (id) => {
@@ -1766,8 +1776,10 @@ class HealthAssistantPanel extends HTMLElement {
         case "tplSave": {
           const t = this._sheet.tpl;
           t.name = this.shadowRoot.querySelector('[data-tpl="name"]').value;
+          t.program = this.shadowRoot.querySelector('[data-tpl="program"]').value.trim() || null;
           await this.ws("templates/save", { template: t });
-          s.templates = await this.ws("templates/list"); this._closeSheet(); this._render(); this._toast("Template saved"); break;
+          [s.templates, s.program] = await Promise.all([this.ws("templates/list"), this.ws("program/next")]);
+          this._closeSheet(); this._render(); this._toast("Template saved"); break;
         }
 
         /* nutrition */
@@ -1792,6 +1804,23 @@ class HealthAssistantPanel extends HTMLElement {
           s.mealOpen = s.mealOpen || {};
           s.mealOpen[`${s.day}|${d.meal}`] = !this._mealOpen(d.meal);
           this._render(); break;
+        }
+        case "programPick": {
+          const info = await this.ws("program/next");
+          const cur = this._s.overview.profile.active_program || null;
+          const set = async (name) => {
+            await this.ws("profile/update", { changes: { active_program: name } });
+            await this._refreshOverview(); s.program = await this.ws("program/next"); this._render();
+            this._toast(name ? `${name} is your active program` : "No program: Start workout opens an empty workout");
+          };
+          const counts = Object.fromEntries(info.programs.map((n) => [n, (s.templates || []).filter((t) => (t.program || "").toLowerCase() === n.toLowerCase()).length]));
+          this._actionSheet("Training program", [
+            ...info.programs.map((n) => ({ label: n, sub: `${counts[n]} template${counts[n] === 1 ? "" : "s"}`, icon: "mdi:calendar-sync-outline",
+              on: (cur || "").toLowerCase() === n.toLowerCase(), run: () => set(n) })),
+            { label: "No program", sub: "Start workout opens an empty workout", icon: "mdi:close-circle-outline", on: !cur, run: () => set(null) },
+          ], info.programs.length ? "Start workout opens the template you've done least recently, so each one comes round in turn."
+            : "No programs yet. Give some templates a program name in Workout → Templates → edit.");
+          break;
         }
         case "toggleBarcode": {
           const on = !this._s.overview.profile.barcode_scanner;
@@ -2229,9 +2258,11 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .iconbtn[disabled] { opacity:.3; }
 .linklike { text-align:left; }
 .observed p { margin:.5em 0; }
-.chip { font-size:.72rem; font-weight:600; padding:2px 9px; border-radius:999px; background:var(--hp-fill); color:var(--hp-muted); white-space:nowrap; }
-.chip.positive { background:color-mix(in srgb, #34c759 18%, transparent); color:#248a3d; }
-.chip.checkin { background:color-mix(in srgb, #ff9500 18%, transparent); color:#c26c00; }
+.tplname { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
+.hero .linklike { display:block; margin:8px auto 0; color:var(--hp-accent); }
+.pill { font-size:.72rem; font-weight:600; padding:2px 9px; border-radius:999px; background:var(--hp-fill); color:var(--hp-muted); white-space:nowrap; }
+.pill.positive { background:color-mix(in srgb, #34c759 18%, transparent); color:#248a3d; }
+.pill.checkin { background:color-mix(in srgb, #ff9500 18%, transparent); color:#c26c00; }
 .lessons { display:flex; flex-direction:column; gap:8px; }
 .card.lesson { display:flex; align-items:center; gap:10px; text-align:left; width:100%; margin:0; cursor:pointer; color:inherit; font:inherit; }
 .card.lesson .lmain { flex:1; display:flex; flex-direction:column; gap:2px; }

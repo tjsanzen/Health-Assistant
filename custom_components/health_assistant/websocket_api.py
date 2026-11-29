@@ -451,6 +451,11 @@ def _templates(hass, model, msg):
     return sorted(model.data["templates"], key=lambda t: t["name"].lower())
 
 
+@command("program/next")
+def _program_next(hass, model, msg):
+    return model.next_in_program()
+
+
 @command("templates/save", {vol.Required("template"): dict})
 def _template_save(hass, model, msg):
     return model.save_template(msg["template"])

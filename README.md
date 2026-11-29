@@ -38,7 +38,7 @@ Workout, Nutrition, and Health Datapoint logging inside of Home Assistant. Track
 | Tab | What it does |
 | --- | --- |
 | **Learn** | A couple of conditional cards will pop-up with suggestions about your current data, otherwise has some lessons that I've written for users who might be new to working out or health tracking. If you want to modify them for all users, please reach out to me or open a request on GitHub, I'd love to collaborate. |
-| **Workout** | Allows you to log workouts, run rest timers, view history and records. |
+| **Workout** | Allows you to log workouts, run rest timers, view history and records. Templates can belong to a **program** (e.g. Push Pull Legs). Choose an active program in Profile → Training program, and the main start button opens whichever of its templates you've done least recently, so each one comes round in turn. With no program, it starts an empty workout. |
 | **Nutrition** | Daily macros and calories tracking. I used the OpenNutrition database as my source, and will update it whenever it gets updated. However, you can also add custom foods. There is a barcode scanner, but it is hidden in settings and turned off by default, as research notes calorie tracking apps can make people over reliant on foods that are easy to track and manufactured. Also tracks water intake. |
 | **Profile** | Weight progress toward your target with a trend chart, health-stat tiles (weight, body fat, BP, heart rate, HRV, SpO₂, respiration, height) with history, daily targets (calculated, or set your own calories and protein/carbs/fat), workout & rest-timer settings, and profile editing. |
 
