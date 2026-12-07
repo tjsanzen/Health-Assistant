@@ -810,7 +810,7 @@ define("health-assistant-exercise-progress", ExerciseProgressCard);
 
 window.customCards = window.customCards || [];
 const add = (type, name, description) => { if (!window.customCards.some((c) => c.type === type)) window.customCards.push({ type, name, description, preview: true, documentationURL: "https://github.com/tjsanzen/health-assistant" }); };
-add("health-assistant-lift-calendar", "Health Assistant: Lifting calendar", "This month at a glance — days you lifted are circled in green.");
+add("health-assistant-lift-calendar", "Health Assistant: Lifting calendar", "This month at a glance, with the days you lifted circled in green.");
 add("health-assistant-calorie-gauge", "Health Assistant: Calories today", "Today's calories as a speedometer against your target.");
 add("health-assistant-log-meal", "Health Assistant: Log meal button", "A button that opens a dialog to log food.");
 add("health-assistant-nutrition-today", "Health Assistant: Calories & macros today", "Today's calorie ring with protein, carbs, fat and fiber bars.");

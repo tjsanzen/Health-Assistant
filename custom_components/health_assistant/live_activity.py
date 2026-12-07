@@ -94,7 +94,7 @@ class LiveActivity:
         self._rest_timer = None
         if not self._workout:
             return
-        msg = f"Rest over · Next: {self._next}" if self._next else "Rest over — time for your next set"
+        msg = f"Rest over · Next: {self._next}" if self._next else "Rest over. Time for your next set"
         sound = self.rest_sound
         if sound == "off":
             # Live Activity update only: buzzes the phone, no sound in headphones.
@@ -126,7 +126,7 @@ class LiveActivity:
     async def async_test_sound(self, service: str, sound: str) -> None:
         await self.hass.services.async_call("notify", service, {
             "title": "Health Assistant",
-            "message": "Rest over — this is how the end of a rest will sound",
+            "message": "Rest over. This is how the end of each rest will sound",
             "data": {"tag": "health_assistant_test_sound", "push": {
                 "sound": CHIME_FILE if sound == "chime" else "default",
                 "interruption-level": "time-sensitive"}},

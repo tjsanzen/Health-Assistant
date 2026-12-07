@@ -183,7 +183,7 @@ class HealthAssistantConfigFlow(ConfigFlow, domain=DOMAIN):
                     f"\n\n⚠️ **Warning!** This is a deficit of {abs(e.daily_adjustment):,.0f} kcal/day. "
                     "Modern research suggests that a caloric deficit of more than 500-600 calories per day can be "
                     "dangerous, and cause you to lose fat and muscle, even with high protein intake. "
-                    "We suggest a smaller deficit — go back and lower your weekly goal."
+                    "We suggest a smaller deficit: go back and lower your weekly goal."
                 ) if e.daily_adjustment < -MAX_SAFE_DEFICIT else "",
             },
         )

@@ -31,7 +31,7 @@ const EFFORT = [
   [9, "Very hard", "Could have done 1 more rep"],
   [8, "Hard", "Could have done 2 more reps"],
   [7, "Moderate", "Could have done 3 more reps"],
-  [6, "Easy", "No real effort — 4+ reps left"],
+  [6, "Easy", "No real effort, 4+ reps left"],
 ];
 const MAX_SAFE_DEFICIT = 600;
 const HARD_SET_REST_S = 180; // rest after an effort-10 or failure set
@@ -536,7 +536,7 @@ class HealthAssistantPanel extends HTMLElement {
     const sm = w.summary || {};
     const byEx = {};
     (w.prs || []).forEach((p) => (byEx[p.exercise_id] = [...(byEx[p.exercise_id] || []), PR_LABELS[p.kind] || p.kind]));
-    const prs = Object.entries(byEx).map(([id, kinds]) => `<div class="pr">${icon("mdi:trophy")} <b>${esc(this._exName(id))}</b> — ${kinds.join(", ")}</div>`).join("");
+    const prs = Object.entries(byEx).map(([id, kinds]) => `<div class="pr">${icon("mdi:trophy")} <b>${esc(this._exName(id))}</b>: ${kinds.join(", ")}</div>`).join("");
     const exs = w.exercises.map((e) => {
       let n = 0;
       const rows = e.sets.map((x) => {
@@ -648,10 +648,10 @@ class HealthAssistantPanel extends HTMLElement {
       : `${o.direction === "gain" ? "gained" : "lost"} ${r1(amt)} ${unit}`;
     const m = o.maintenance, kc = (n) => `${r0(n)} calories`;
     const notes = {
-      "lose:loss": ["On track", "Nice work: that's steady progress toward your goal. Keep eating around your current average and it should keep coming."],
+      "lose:loss": ["On track", "You're losing at a steady pace. Keep eating around your current average and it should continue."],
       "lose:gain": ["Check-in", `Your goal is to lose weight, but the scale went up a little. Eating closer to ${kc(m - 500)} a day would put you on pace for about 1 lb a week. If you've recently started lifting, some of this may be muscle or water rather than fat.`],
       "lose:steady": ["Check-in", `Your weight has held about steady. To start losing, aim a little under your maintenance: about ${kc(m - 500)} a day for roughly 1 lb a week.`],
-      "gain:gain": ["On track", "Great progress toward your goal. If you're lifting, some of this gain is likely muscle, which takes fewer calories per pound to build than fat. That means your true maintenance may be a little higher than this estimate."],
+      "gain:gain": ["On track", "You're gaining toward your goal. If you're lifting, some of this gain is likely muscle, which takes fewer calories per pound to build than fat. That means your true maintenance may be a little higher than this estimate."],
       "gain:loss": ["Check-in", `You're aiming to gain, but your weight went down. Eating a few hundred calories above ${kc(m)} a day should get the scale moving the right way.`],
       "gain:steady": ["Check-in", `Your weight has held about steady. To start gaining, aim a little above your maintenance, around ${kc(m + 250)} to ${kc(m + 500)} a day.`],
       "maintain:steady": ["On track", "Right where you want to be: you're holding steady."],
@@ -691,11 +691,10 @@ class HealthAssistantPanel extends HTMLElement {
     if (s.active) return this._viewActive();
     const nextId = s.program?.next?.id;
     const tpls = (s.templates || []).map((t) => `<div class="card tpl">
-        <div class="row between"><span class="tplname"><b>${esc(t.name)}</b>${t.program ? `<span class="pill">${esc(t.program)}</span>` : ""}${t.id === nextId ? `<span class="pill positive">Up next</span>` : ""}</span>
-          <div class="row"><button class="iconbtn sm" data-action="editTemplate" data-id="${t.id}" aria-label="Edit">${icon("mdi:pencil")}</button>
-          <button class="iconbtn sm" data-action="deleteTemplate" data-id="${t.id}" aria-label="Delete">${icon("mdi:delete-outline")}</button></div></div>
-        <div class="muted small">${t.exercises.map((e) => `${e.sets.length} × ${esc(this._exName(e.exercise_id))}`).join(" · ") || "No exercises"}</div>
-        <button class="btn primary full" data-action="startWorkout" data-template="${t.id}">${icon("mdi:play")} Start</button></div>`).join("");
+        <div class="tplinfo"><span class="tplname"><b>${esc(t.name)}</b>${t.program ? `<span class="pill">${esc(t.program)}</span>` : ""}${t.id === nextId ? `<span class="pill positive">Up next</span>` : ""}</span>
+          <div class="muted small">${t.exercises.map((e) => `${e.sets.length} × ${esc(this._exName(e.exercise_id))}`).join(" · ") || "No exercises"}</div></div>
+        <div class="tplacts"><button class="btn soft sm tint" data-action="startWorkout" data-template="${t.id}">${icon("mdi:play")} Start</button>
+          <button class="iconbtn sm" data-action="tplMenu" data-id="${t.id}" aria-label="More for ${esc(t.name)}">${icon("mdi:dots-horizontal")}</button></div></div>`).join("");
     const mode = s.historyMode;
     const seg = `<div class="seg">${[["templates", "Templates"], ["workouts", "Workouts"], ["records", "Records"]]
       .map(([m, l]) => `<button class="${mode === m ? "on" : ""}" data-action="historyMode" data-mode="${m}">${l}</button>`).join("")}</div>`;
@@ -794,7 +793,7 @@ class HealthAssistantPanel extends HTMLElement {
     const phoneSounds = /Home Assistant\//.test(navigator.userAgent) && prof.live_activity_notify && (prof.rest_sound || "chime") !== "off";
     if (!phoneSounds) this._playChime();
     try { navigator.vibrate?.([200, 100, 200]); } catch (_) { /* iOS has no vibrate */ }
-    this._toast(next ? `Rest over — ${next}` : "Rest over — next set!");
+    this._toast(next ? `Rest over. Next: ${next}` : "Rest over. Time for your next set");
   }
 
   /* --- chime: iOS only lets a page play sound after a tap, so the audio is unlocked on the
@@ -879,7 +878,9 @@ class HealthAssistantPanel extends HTMLElement {
       const open = items.length ? this._mealOpen(m) : true;
       // The header "+" appears when the "Add food" button at the bottom is far away or hidden:
       // more than one food logged, or the meal is collapsed.
-      const plus = items.length > 1 || (!open && items.length) ? `<button class="iconbtn mealplus" data-action="addFood" data-meal="${m}" aria-label="Add food to ${cap(m)}">${icon("mdi:plus")}</button>` : "";
+      const plus = items.length > 1 || (!open && items.length) ? `<button class="iconbtn mealplus" data-action="addFood" data-meal="${m}" aria-label="Add food to ${cap(m)}">${icon("mdi:plus")}</button>`
+        // Nothing logged yet: the meal is one row, with Add food at its end.
+        : !items.length ? `<button class="btn ghost sm mealadd" data-action="addFood" data-meal="${m}">${icon("mdi:plus")} Add food</button>` : "";
       const head = items.length
         ? `<button class="mealtoggle" data-action="toggleMeal" data-meal="${m}" aria-expanded="${open}">
             <h3>${cap(m)}</h3><span class="muted">· ${r0(kcal)} kcal${open ? "" : ` · ${items.length} item${items.length === 1 ? "" : "s"}`}</span>${icon(open ? "mdi:chevron-up" : "mdi:chevron-down", "muted")}</button>`
@@ -888,7 +889,7 @@ class HealthAssistantPanel extends HTMLElement {
         ${open ? items.map((e) => `<button class="foodrow" data-action="editFood" data-id="${e.id}">
           <div><div>${esc(e.name)}${e.brand ? ` <span class="muted small">${esc(e.brand)}</span>` : ""}</div>
           <div class="muted small">${this._amountText(e)} · P ${r0(e.protein)} · C ${r0(e.carbs)} · F ${r0(e.fat)}</div></div>
-          <span class="kcal">${r0(e.kcal)}</span></button>`).join("") + `<button class="btn ghost full" data-action="addFood" data-meal="${m}">${icon("mdi:plus")} Add food</button>` : ""}</div>`;
+          <span class="kcal">${r0(e.kcal)}</span></button>`).join("") + (items.length ? `<button class="btn ghost full" data-action="addFood" data-meal="${m}">${icon("mdi:plus")} Add food</button>` : "") : ""}</div>`;
     }).join("");
     const left = `<div class="datenav"><button class="iconbtn" data-action="day" data-d="-1" aria-label="Previous day">${icon("mdi:chevron-left")}</button>
         <button class="linklike" data-action="dayToday"><b>${dayLabel}</b></button>
@@ -902,7 +903,7 @@ class HealthAssistantPanel extends HTMLElement {
         </div>
       </div>
       ${this._waterHtml(f.water)}
-      ${s.overview && !s.overview.food_db ? `<div class="card warn small">Food database not found — search shows only your custom foods. See the README to build it.</div>` : ""}
+      ${s.overview && !s.overview.food_db ? `<div class="card warn small">Food database not found, so search only shows your custom foods. The README explains how to build it.</div>` : ""}
       ${meals}`;
     // OpenNutrition's terms require attribution wherever its data is shown.
     return this._head("Nutrition") + `<div class="cols"><div class="colmain">${left}</div><aside class="colside">${this._statsHtml()}</aside></div>
@@ -1056,7 +1057,7 @@ class HealthAssistantPanel extends HTMLElement {
         <select data-change="portionUnit">${units.map(([v, l]) => `<option value="${v}" ${sh.unit === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       </div>
       <div class="nutri" id="nutri">${this._nutriHtml(p)}</div>
-      <label class="inline">Meal <select data-change="portionMeal">${MEALS.map((m) => `<option value="${m}" ${sh.meal === m ? "selected" : ""}>${cap(m)}</option>`).join("")}</select></label>
+      <div class="form"><label>Meal<select data-change="portionMeal">${MEALS.map((m) => `<option value="${m}" ${sh.meal === m ? "selected" : ""}>${cap(m)}</option>`).join("")}</select></label></div>
       <button class="btn primary full big" data-action="logFood">${sh.editId ? "Save" : "Add"}</button>
       ${sh.editId ? `<button class="btn danger ghost full" data-action="deleteFood" data-id="${sh.editId}">Delete entry</button>` : ""}`;
   }
@@ -1064,7 +1065,8 @@ class HealthAssistantPanel extends HTMLElement {
     return `<div><div class="big">${r0(p.kcal)}</div><div class="muted small">kcal</div></div>
       <div><div class="big">${r1(p.protein)}</div><div class="muted small">protein</div></div>
       <div><div class="big">${r1(p.carbs)}</div><div class="muted small">carbs</div></div>
-      <div><div class="big">${r1(p.fat)}</div><div class="muted small">fat</div></div>`;
+      <div><div class="big">${r1(p.fat)}</div><div class="muted small">fat</div></div>
+      <div><div class="big">${r1(p.fiber)}</div><div class="muted small">fiber</div></div>`;
   }
 
   /* ============================================================ PROFILE */
@@ -1123,10 +1125,15 @@ class HealthAssistantPanel extends HTMLElement {
           <div><div class="muted small">Carbs</div><b>${r0(e.carbs_g)} g</b></div>
           <div><div class="muted small">Fat</div><b>${r0(e.fat_g)} g</b></div>
         </div>
-        <div class="muted small">${esc(e.formula || "")} · ${esc(e.activity_label || "")} (×${e.activity_multiplier ?? "–"}) · ${r0(e.steps_used ?? p.daily_steps)} steps/day${e.steps_source === "tracked" ? " (phone, 14-day avg)" : ""} · ${e.lifting?.active ? `~${r0(e.lifting.kcal_per_day)} kcal/day from lifting (${r1(e.lifting.sessions_per_week)} workouts/wk, 4-week avg)` : `${p.lifting_days} lifting day${p.lifting_days === 1 ? "" : "s"}/wk${e.lifting?.days_logged ? ` · switches to your logged workouts in ${Math.max(0, 14 - e.lifting.days_logged)} days` : ""}`}</div>
-        <div class="muted small">Protein: ${esc(e.protein_rule || "")} of body weight</div>
-        ${e.carbs_high_g ? `<div class="muted small">Carbs: ${esc(e.carb_level)} training (${esc(e.carb_level_desc).toLowerCase()}; ${r1(e.training_hours_day)} h/day average) → ${r0(e.carbs_low_g)}–${r0(e.carbs_high_g)} g a day${e.carbs_status === "below_range" ? ". Your calorie target is too low to fit the low end once protein and healthy fats are covered, so carbs are set as high as it allows." : e.carbs_status === "above_range" ? ". Your calorie target leaves extra calories even with carbs at the top of the range." : ""}</div>` : ""}
-        ${manual ? `<div class="muted small">Calculated target: ${r0(e.target_auto)} kcal</div>` : e.daily_adjustment ? `<div class="muted small">${e.daily_adjustment < 0 ? "Deficit" : "Surplus"} of ${r0(Math.abs(e.daily_adjustment))} kcal/day for ${r1(u.wOut(p.goal_rate_kg_week, 2))} ${u.w}/week${e.target_floored ? " (raised to a safe minimum)" : ""}</div>` : ""}
+        ${manual ? `<div class="muted small">You set this target. The calculated one is ${r0(e.target_auto)} kcal.</div>` : e.daily_adjustment ? `<div class="muted small">${r0(Math.abs(e.daily_adjustment))} kcal a day ${e.daily_adjustment < 0 ? "under" : "over"} maintenance, to ${e.daily_adjustment < 0 ? "lose" : "gain"} ${r1(u.wOut(p.goal_rate_kg_week, 2))} ${u.w} a week${e.target_floored ? " (raised to a safe minimum)" : ""}.</div>` : ""}
+        <details class="how"><summary>How these are worked out</summary>
+          <dl>
+            <dt>Resting burn</dt><dd>${esc(e.formula || "")} formula</dd>
+            <dt>Activity</dt><dd>${esc(e.activity_label || "")} (×${e.activity_multiplier ?? "–"}): ${r0(e.steps_used ?? p.daily_steps)} steps a day${e.steps_source === "tracked" ? " (your phone's 14-day average)" : ""}, plus ${e.lifting?.active ? `about ${r0(e.lifting.kcal_per_day)} kcal a day from lifting (${r1(e.lifting.sessions_per_week)} workouts a week, 4-week average)` : `${p.lifting_days} lifting day${p.lifting_days === 1 ? "" : "s"} a week${e.lifting?.days_logged ? `. Your logged workouts take over in ${Math.max(0, 14 - e.lifting.days_logged)} days` : ""}`}</dd>
+            <dt>Protein</dt><dd>${esc(e.protein_rule || "")} of body weight</dd>
+            ${e.carbs_high_g ? `<dt>Carbs</dt><dd>${r0(e.carbs_low_g)}–${r0(e.carbs_high_g)} g a day for ${esc(e.carb_level).toLowerCase()} training (${r1(e.training_hours_day)} h a day on average)${e.carbs_status === "below_range" ? ". Your calorie target can't reach the low end once protein and fat are covered, so carbs are as high as it allows" : e.carbs_status === "above_range" ? ". Even at the top of the range there are calories left over, which go to fat" : ""}</dd>` : ""}
+            <dt>Fat</dt><dd>What's left, kept between 20% and 35% of calories</dd>
+          </dl></details>
       </div>
       ${this._settingsHead()}
       <div class="card list ${this._settingsOpen() ? "" : "hidden"}">
@@ -1196,25 +1203,35 @@ class HealthAssistantPanel extends HTMLElement {
       <div class="form">
         <label>Default rest timer
           <select data-ws="rest_default_s">${REST_OPTIONS.map((v) => `<option value="${v}" ${v === cur ? "selected" : ""}>${fmtRest(v)}</option>`).join("")}</select></label>
-        <p class="muted small">New exercises use this. Each exercise remembers its own rest time once you change it from the ••• menu.</p>
-        <label>Show rest timer on iPhone (Dynamic Island & Lock Screen)
+        <p class="muted small">New exercises start with this. Change an exercise's own rest time from its ••• menu.</p>
+        <h3>Rest timer on your iPhone</h3>
+        <label>Show the countdown on this phone's Lock Screen and Dynamic Island
           <select data-ws="live_activity_notify"><option value="">Off</option>${(targets || []).map((t) => `<option value="${esc(t)}" ${t === p.live_activity_notify ? "selected" : ""}>${esc(t.replace(/^mobile_app_/, "").replace(/_/g, " "))}</option>`).join("")}</select></label>
         ${targets && !targets.length ? `<p class="muted small">No Companion app devices found. Install the Home Assistant app on your phone and sign in first.</p>` : ""}
-        <button class="btn soft full" data-action="testLive">${icon("mdi:cellphone-arrow-down")} Send a test (60-second countdown)</button>
-        <p class="muted small">Uses Live Activities from the Home Assistant Companion app (iOS 17.2+, Home Assistant 2026.7+). While you rest, your Lock Screen and Dynamic Island count down and show your next set. If the test doesn't appear: allow Live Activities for Home Assistant in iPhone Settings → Home Assistant, accept the one-time Lock Screen notice, and make sure the phone can reach Home Assistant. iOS also limits how many activities can be started in a row, so repeated tests may stop appearing for a while.</p>
+        <button class="btn soft full" data-action="testLive">${icon("mdi:cellphone-arrow-down")} Send a 60-second test</button>
+        <details class="how"><summary>If the test doesn't show up</summary>
+          <p class="muted small">This needs the Home Assistant app on iOS 17.2 or later, and Home Assistant 2026.7 or later.</p>
+          <ul class="muted small"><li>In iPhone Settings → Home Assistant, turn on Live Activities.</li><li>Accept the one-time notice on the Lock Screen.</li><li>Make sure the phone can reach Home Assistant.</li><li>iOS limits how many activities can start in a row, so repeated tests can stop appearing for a while.</li></ul></details>
         <label>Sound when rest is over
-          <select data-ws="rest_sound">${[["chime", "Chime (import once, see below)"], ["default", "iPhone default sound"], ["off", "No sound — vibrate only"]].map(([v, l]) => `<option value="${v}" ${v === (p.rest_sound || "chime") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <button class="btn soft full" data-action="testSound">${icon("mdi:headphones")} Play the rest-over sound on my phone</button>
-        <p class="muted small">Sent as a notification at the end of each rest, so it plays even when this app is closed and comes through your headphones when they're connected. Your phone's ring/silent switch still applies. To use the chime, ${this._s.overview.chime_wav_url ? `<a href="${esc(this._s.overview.chime_wav_url)}" download="health_assistant_chime.wav" target="_blank">download the chime file</a>` : "download the chime file"} and save it to Files or iCloud Drive, then in the Home Assistant app go to Settings → Companion app → Notifications → Sounds → Import custom sound, pick it, and restart your iPhone. Until then, iOS plays its default sound.</p>
+          <select data-ws="rest_sound">${[["chime", "Chime (import once, see below)"], ["default", "iPhone default sound"], ["off", "No sound, vibrate only"]].map(([v, l]) => `<option value="${v}" ${v === (p.rest_sound || "chime") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <button class="btn soft full" data-action="testSound">${icon("mdi:headphones")} Play it on my phone</button>
+        <p class="muted small">It arrives as a notification, so you hear it in your headphones even with this app closed. The ring/silent switch still applies.</p>
+        <details class="how"><summary>Setting up the chime</summary>
+          <ol class="muted small"><li>${this._s.overview.chime_wav_url ? `<a href="${esc(this._s.overview.chime_wav_url)}" download="health_assistant_chime.wav" target="_blank">Download the chime file</a>` : "Download the chime file"} and save it to Files or iCloud Drive.</li>
+          <li>In the Home Assistant app, go to Settings → Companion app → Notifications → Sounds → Import custom sound, and pick the file.</li>
+          <li>Restart your iPhone. Until you do, iOS plays its default sound.</li></ol></details>
         <h3>Steps</h3>
         <label>Step counter
-          <select data-ws="steps_sensor"><option value="">Off — use the number from setup</option>${(sh.sensors || []).map((x) => `<option value="${esc(x.entity_id)}" ${x.entity_id === p.steps_sensor ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-        <p class="muted small">Uses a step sensor from the Home Assistant Companion app, on iPhone or Android. Once 3 days are recorded, your 14-day average replaces the steps you entered at setup when working out maintenance calories.</p>
-        <p class="muted small"><b>iPhone:</b> pick Apple Health steps if you see it (includes your Apple Watch); the pedometer only counts steps the phone itself detects. <b>Android:</b> pick Health Connect daily steps if you see it (includes a watch or fitness app that syncs to Health Connect); the phone pedometer works too. Missing? Turn the sensor on in the Companion app: Settings → Companion app → Sensors (on Android, the Health Connect sensors also need Health Connect permission).</p>
+          <select data-ws="steps_sensor"><option value="">Off (use the number from setup)</option>${(sh.sensors || []).map((x) => `<option value="${esc(x.entity_id)}" ${x.entity_id === p.steps_sensor ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+        <p class="muted small">After 3 days, your 14-day average replaces the steps you entered at setup in your maintenance calories.</p>
+        <details class="how"><summary>Which one to pick</summary>
+          <ul class="muted small"><li>iPhone: Apple Health steps, which include your Apple Watch. The pedometer only counts steps the phone itself detects.</li>
+          <li>Android: Health Connect daily steps, which include a watch or fitness app that syncs to Health Connect. The phone pedometer works too.</li>
+          <li>Not listed? Turn the sensor on in the Home Assistant app under Settings → Companion app → Sensors. On Android, Health Connect sensors also need Health Connect permission.</li></ul></details>
         <h3>Apple Health</h3>
         <label class="inline"><input type="checkbox" data-ws="apple_health_export" ${p.apple_health_export !== false ? "checked" : ""} style="width:auto"> After a workout, offer to save it to Apple Health</label>
         <label>Shortcut name<input data-ws="apple_health_shortcut" value="${esc(p.apple_health_shortcut || "Health Assistant Log Workout")}"></label>
-        <p class="muted small">You'll get a notification on the phone above when you finish a workout; tapping it runs this Shortcut, which logs a strength workout (time, duration, calories) in Apple Health. See the README for how to build the Shortcut.</p>
+        <p class="muted small">When you finish a workout, the phone above gets a notification. Tapping it runs this Shortcut, which saves the workout's time, length and calories to Apple Health. The README shows how to build the Shortcut.</p>
         <button class="btn primary full" data-action="saveWorkoutSettings">Save</button>
       </div>`;
   }
@@ -1233,7 +1250,7 @@ class HealthAssistantPanel extends HTMLElement {
         ${done ? `<b>${icon("mdi:check-circle", "accent")} Imported ${r.new_workouts} workouts (${r.sets.toLocaleString()} sets)</b>`
           : `<b>${r.new_workouts} new workout${r.new_workouts === 1 ? "" : "s"} · ${r.sets.toLocaleString()} sets</b>`}
         ${r.first ? `<div class="muted small">${fmtDate(r.first, { month: "short", day: "numeric", year: "numeric" })} – ${fmtDate(r.last, { month: "short", day: "numeric", year: "numeric" })}</div>` : ""}
-        ${r.already_imported ? `<div class="muted small">${r.already_imported} already imported — skipped</div>` : ""}
+        ${r.already_imported ? `<div class="muted small">${r.already_imported} already imported, skipped</div>` : ""}
         ${r.skipped_empty_sets ? `<div class="muted small">${r.skipped_empty_sets} empty sets ignored</div>` : ""}
       </div>
       ${done ? `<p class="muted small">History, records and PRs now include your Strong workouts, and calories were estimated from each workout's length. Your lifting calories update maintenance automatically.</p>
@@ -1481,23 +1498,53 @@ class HealthAssistantPanel extends HTMLElement {
     const sheet = e.target.closest?.(".sheet");
     if (!sheet || !this._narrow || e.target.closest("input,select,textarea")) return;
     const body = sheet.querySelector(".sheetbody");
-    if (!e.target.closest(".grabzone") && body.scrollTop > 0) return;
-    this._drag = { sheet, y0: e.touches[0].clientY, dy: 0 };
+    const grab = !!e.target.closest(".grabzone");
+    if (!grab && body.scrollTop > 0) return;
+    const y = e.touches[0].clientY;
+    this._drag = { sheet, grab, y0: y, dy: 0, h: sheet.offsetHeight, samples: [{ y, t: e.timeStamp }] };
   }
   _dragMove(e) {
     const d = this._drag;
     if (!d) return;
-    d.dy = Math.max(0, e.touches[0].clientY - d.y0);
-    if (d.dy > 4) { e.preventDefault(); d.sheet.style.transition = "none"; d.sheet.style.transform = `translateY(${d.dy}px)`; }
+    const y = e.touches[0].clientY;
+    const raw = y - d.y0;
+    d.samples.push({ y, t: e.timeStamp }); if (d.samples.length > 6) d.samples.shift();
+    // Down: the sheet follows the finger 1:1. Up (only from the handle): it resists, more the further you pull.
+    d.dy = raw > 0 ? raw : d.grab ? -rubberband(-raw, d.h) : 0;
+    if (Math.abs(raw) > 4 && (raw > 0 || d.grab)) {
+      e.preventDefault(); d.sheet.style.transition = "none"; d.sheet.style.transform = `translateY(${d.dy}px)`;
+    }
   }
   _dragEnd() {
     const d = this._drag;
     this._drag = null;
     if (!d) return;
-    if (d.dy > 110) {
-      d.sheet.style.transition = "transform .18s ease-in"; d.sheet.style.transform = "translateY(100%)";
-      setTimeout(() => this._act("closeSheet", d.sheet, null), 170);
-    } else { d.sheet.style.transition = "transform .18s"; d.sheet.style.transform = ""; }
+    // Release velocity (px/ms) from the last few moves, then project where a flick would land.
+    const a = d.samples[0], b = d.samples[d.samples.length - 1];
+    const v = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0;
+    const projected = d.dy + project(v * 1000, 0.99);
+    if (d.dy > 0 && projected > Math.min(d.h * 0.4, 180)) {
+      // Leave at the finger's speed, along the same path the sheet came in.
+      const left = d.h - d.dy, ms = Math.max(120, Math.min(280, left / Math.max(v, 1.1)));
+      d.sheet.style.transition = `transform ${ms}ms cubic-bezier(.3,.7,.5,1)`; d.sheet.style.transform = "translateY(100%)";
+      d.sheet.parentElement?.querySelector(".scrim")?.classList.add("out");
+      setTimeout(() => this._closeSheet(), ms - 10);
+    } else {
+      d.sheet.style.transition = "transform .32s cubic-bezier(.2,.9,.3,1)"; d.sheet.style.transform = "";
+    }
+  }
+
+  /** A sheet the user dismisses (×, tap outside) leaves the way it came in, then closes. */
+  _dismissSheet() {
+    const el = this.shadowRoot.querySelector("#sheet .sheet");
+    if (!el || this._dismissing || reducedMotion()) { this._closeSheet(); return; }
+    this._dismissing = true;
+    const ms = this._narrow ? 220 : 140;
+    el.style.transition = this._narrow ? `transform ${ms}ms cubic-bezier(.4,0,1,1)` : `opacity ${ms}ms ease-in, transform ${ms}ms ease-in`;
+    if (this._narrow) el.style.transform = "translateY(100%)";
+    else { el.style.opacity = "0"; el.style.transform = "translate(-50%,-48%) scale(.97)"; }
+    el.parentElement?.querySelector(".scrim")?.classList.add("out");
+    setTimeout(() => { this._dismissing = false; this._closeSheet(); }, ms);
   }
 
   _confirm(title, text, ok = "OK", danger = false, cancel = "Cancel", warn = false) {
@@ -1514,7 +1561,9 @@ class HealthAssistantPanel extends HTMLElement {
   _toast(msg, err = false) {
     const el = this.shadowRoot.getElementById("toast");
     if (!el) return;
-    el.innerHTML = `<div class="toast ${err ? "err" : ""}">${esc(msg)}</div>`;
+    // Sit just above whatever is pinned to the bottom (tab bar, rest bar), not over the page title.
+    const below = ["bottomnav", "rest"].reduce((h, id) => h + (this.shadowRoot.getElementById(id)?.offsetHeight || 0), 0);
+    el.innerHTML = `<div class="toast ${err ? "err" : ""}" role="status" style="bottom:${below + 14}px">${esc(msg)}</div>`;
     clearTimeout(this._toastT);
     this._toastT = setTimeout(() => (el.innerHTML = ""), 2600);
   }
@@ -1573,7 +1622,7 @@ class HealthAssistantPanel extends HTMLElement {
       this._queueWorkoutSave(); this._render();
     };
     this._actionSheet("Superset with…", [
-      ...others.map((o) => ({ label: this._exName(o.exercise_id), icon: "mdi:dumbbell", sub: o.superset ? "Already in a superset — joins it" : "", run: () => join(o) })),
+      ...others.map((o) => ({ label: this._exName(o.exercise_id), icon: "mdi:dumbbell", sub: o.superset ? "Already in a superset (joins it)" : "", run: () => join(o) })),
       { label: "Add a new exercise", icon: "mdi:plus", run: () => this._openPicker("Superset with…", async (id) => {
         join(await this._addExercise(id));
       }) },
@@ -1636,7 +1685,7 @@ class HealthAssistantPanel extends HTMLElement {
     if (x.type !== "warmup" && isLast && restS > 0) {
       const nx = this._nextSet(ei);
       this._setRest({ ends_at: now() + restS, total: restS, exercise_id: nx?.exercise_id ?? ex.exercise_id, next: nx?.label ?? null });
-      if (restS > baseS) this._toast(`All-out set — resting ${fmtRest(restS)}`);
+      if (restS > baseS) this._toast(`All-out set. Resting ${fmtRest(restS)}`);
     } else if (!isLast) {
       this._toast(`Next: ${this._exName(group[group.indexOf(ex) + 1].exercise_id)}`);
     }
@@ -1684,7 +1733,7 @@ class HealthAssistantPanel extends HTMLElement {
           this._render(); this.shadowRoot.getElementById("content").scrollTop = 0;
           await this._loadTab(); this._render();
           break;
-        case "closeSheet": this._closeSheet(); break;
+        case "closeSheet": this._dismissSheet(); break;
         case "confirmYes": { const sh = s.sheets.pop(); this._renderSheet(); sh.resolve(true); break; }
         case "confirmNo": this._closeSheet(); break;
         case "menuItem": { const sh = s.sheets.pop(); this._renderSheet(); await sh.items[+d.i].run(); break; }
@@ -1739,7 +1788,7 @@ class HealthAssistantPanel extends HTMLElement {
           await this._loadTab(); this._render();
           this._openSheet({ kind: "html", html: this._sheetWorkout(w) });
           const kc = w.summary?.kcal_active != null ? ` · ${r0(w.summary.kcal_active)} kcal` : "";
-          this._toast(prCount(w) ? `Workout saved${kc} — ${prCount(w)} new PR${prCount(w) > 1 ? "s" : ""}! 🏆` : `Workout saved${kc}`);
+          this._toast(prCount(w) ? `Workout saved${kc}. ${prCount(w)} new PR${prCount(w) > 1 ? "s" : ""} 🏆` : `Workout saved${kc}`);
           break;
         }
         case "discardWorkout":
@@ -1786,6 +1835,15 @@ class HealthAssistantPanel extends HTMLElement {
 
         /* templates */
         case "newTemplate": this._openSheet({ kind: "template", tpl: { name: "", exercises: [] } }); break;
+        case "tplMenu": {
+          const t = s.templates.find((x) => x.id === d.id);
+          if (!t) break;
+          this._actionSheet(t.name, [
+            { label: "Edit template", icon: "mdi:pencil", run: () => this._act("editTemplate", { dataset: { id: t.id } }) },
+            { label: "Delete template", icon: "mdi:delete-outline", danger: true, run: () => this._act("deleteTemplate", { dataset: { id: t.id } }) },
+          ]);
+          break;
+        }
         case "editTemplate": this._openSheet({ kind: "template", tpl: structuredClone(s.templates.find((t) => t.id === d.id)) }); break;
         case "deleteTemplate":
           if (!(await this._confirm("Delete template?", "Past workouts aren't affected.", "Delete", true))) break;
@@ -1873,19 +1931,19 @@ class HealthAssistantPanel extends HTMLElement {
           const on = !this._s.overview.profile.barcode_scanner;
           await this.ws("profile/update", { changes: { barcode_scanner: on } });
           await this._refreshOverview(); this._render();
-          this._toast(on ? "Barcode scanner on — look for it in Add food" : "Barcode scanner off"); break;
+          this._toast(on ? "Barcode scanner on. It's next to the search box in Add food" : "Barcode scanner off"); break;
         }
         case "scanFood": {
           const sh = this._sheet;
           const code = await this._getBarcode();
           if (!code) break;
           const res = await this.ws("food/barcode", { code });
-          if (!res.code) { this._toast("That barcode doesn't look right — try typing it", true); break; }
+          if (!res.code) { this._toast("That barcode didn't read correctly. Try typing the number", true); break; }
           if (res.food) {
             this._openSheet({ kind: "portion", food: res.food, amount: 1, unit: "serving", meal: sh.meal });
           } else {
             sh.mode = "custom"; sh.cform = { barcode: res.code }; this._renderSheet();
-            this._toast("Not in the database yet — add it as a new food and scanning will find it next time");
+            this._toast("Not in the database yet. Save it as a new food and the next scan will find it");
           }
           break;
         }
@@ -2060,13 +2118,13 @@ class HealthAssistantPanel extends HTMLElement {
           const svc = this.shadowRoot.querySelector('[data-ws="live_activity_notify"]').value;
           if (!svc) { this._toast("Pick your phone first", true); break; }
           const r = await this.ws("live/test", { service: svc });
-          this._toast(`Test sent to ${r.sent_to} — check your Lock Screen`); break;
+          this._toast(`Test sent to ${r.sent_to}. Check your Lock Screen`); break;
         }
         case "testSound": {
           const svc = this.shadowRoot.querySelector('[data-ws="live_activity_notify"]').value;
           const sound = this.shadowRoot.querySelector('[data-ws="rest_sound"]').value;
           if (!svc) { this._toast("Pick your phone first", true); break; }
-          if (sound === "off") { this._toast("Sound is off — pick Chime or Default first", true); break; }
+          if (sound === "off") { this._toast("The sound is off. Pick Chime or iPhone default first", true); break; }
           const r = await this.ws("live/test_sound", { service: svc, sound });
           this._toast(`Sound sent to ${r.sent_to}`); break;
         }
@@ -2225,6 +2283,11 @@ function niceScale(min, max, ticks = 4) {
   return { lo: Math.floor(min / step) * step, hi: Math.ceil(max / step) * step, step };
 }
 let CHART_SEQ = 0;
+/* Motion helpers. project(): where a flick would come to rest (Apple's deceleration formula).
+   rubberband(): resistance past an edge. reducedMotion(): the user's system setting. */
+const project = (vPerSec, rate = 0.998) => ((vPerSec / 1000) * rate) / (1 - rate);
+const rubberband = (over, dim, c = 0.55) => (over * dim * c) / (dim + c * Math.abs(over));
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 /**
  * spec: { points: [{x: ms, y, tip?}], height, fmt(y) for labels, xDomain?: [t0, t1],
  *         target?: {y, label}, best?: true (mark the highest point), floor0?: false }
@@ -2416,7 +2479,7 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .learnrow.fat_low > ha-icon, .learnrow.fat_high > ha-icon { color:#af52de; }
 .seg { display:flex; background:var(--hp-fill); border-radius:10px; padding:2px; margin-bottom:14px; }
 .seg button { flex:1; padding:7px; border-radius:8px; color:var(--hp-text); font-weight:500; font-size:.9rem; }
-.seg button.on { background:var(--hp-card); box-shadow:0 1px 3px rgba(0,0,0,.12); font-weight:600; }
+.seg button.on { background:var(--hp-card); box-shadow:0 1px 3px rgba(0,0,0,.12), inset 0 0 0 1px var(--hp-line); font-weight:600; }
 .badge { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:10px; font-size:.72rem; font-weight:600; }
 .badge ha-icon { --mdc-icon-size:14px; } .badge.health { background:#ffe5ea; color:#d3173f; } .gold { background:#fff3cd; color:#8a6d00; } .blue { background:color-mix(in srgb, var(--hp-accent) 15%, transparent); color:var(--hp-accent); }
 
@@ -2439,7 +2502,19 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .actions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap; }
 .histrow { padding:8px 0; border-top:1px solid var(--hp-line); }
 .hero { text-align:center; padding:24px 16px; }
-.tpl .btn { margin-top:10px; }
+details.how { margin-top:10px; border-top:1px solid var(--hp-line); padding-top:8px; }
+details.how summary { cursor:pointer; color:var(--hp-accent); font-weight:500; font-size:.9rem; list-style:none; padding:4px 0; }
+details.how summary::-webkit-details-marker { display:none; }
+details.how summary::after { content:"›"; display:inline-block; margin-left:6px; transition:transform .2s; }
+details.how[open] summary::after { transform:rotate(90deg); }
+details.how dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:8px 0 2px; font-size:.86rem; line-height:1.4; }
+details.how dt { color:var(--hp-muted); } details.how dd { margin:0; }
+details.how > ul, details.how > ol { margin:6px 0 2px; padding-left:1.2em; line-height:1.45; } details.how li + li { margin-top:4px; }
+details.how > p { margin:6px 0 0; }
+.card.tpl { display:flex; align-items:center; gap:12px; }
+.tplinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.tplacts { display:flex; align-items:center; gap:2px; flex:0 0 auto; }
+.btn.tint { background:color-mix(in srgb, var(--hp-accent) 14%, transparent); color:var(--hp-accent); }
 .demo { display:block; width:100%; max-height:320px; object-fit:contain; border-radius:12px; background:#fff; margin:12px 0; }
 .steps { padding-left:20px; margin:0; } .steps li { margin:4px 0; }
 
@@ -2506,6 +2581,7 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .mealplus { color:var(--hp-accent); flex:0 0 auto; }
 .mealplus ha-icon { --mdc-icon-size:24px; }
 .meal.collapsed { padding-top:10px; padding-bottom:10px; }
+.mealadd { margin-right:-8px; }
 .searchrow { display:flex; gap:8px; align-items:center; margin-bottom:8px; } .searchrow .searchbox { flex:1; margin:0; }
 .scanbtn { color:var(--hp-accent); flex:0 0 auto; }
 .inrow { display:flex; gap:8px; align-items:stretch; } .inrow input { flex:1; min-width:0; } .inrow .btn { flex:0 0 auto; white-space:nowrap; }
@@ -2544,7 +2620,7 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .searchbox { display:flex; align-items:center; gap:6px; background:var(--hp-fill); border-radius:10px; padding:0 10px; margin-bottom:8px; }
 .searchbox input { border:0; background:transparent; padding:10px 4px; } .searchbox input:focus { background:transparent; border:0; }
 .portion { display:flex; gap:8px; margin:14px 0; } .portion .amount { width:110px; flex:0 0 auto; font-size:1.2rem; text-align:center; font-weight:600; }
-.nutri { display:grid; grid-template-columns:repeat(4,1fr); text-align:center; background:var(--hp-fill); border-radius:12px; padding:12px 4px; margin-bottom:12px; }
+.nutri { display:grid; grid-template-columns:repeat(5,1fr); text-align:center; background:var(--hp-fill); border-radius:12px; padding:12px 4px; margin-bottom:12px; }
 .nutri .big { font-size:1.2rem; }
 .form { display:flex; flex-direction:column; gap:10px; margin:10px 0; }
 .form label, label.inline { display:flex; flex-direction:column; gap:4px; font-size:.82rem; color:var(--hp-muted); font-weight:500; }
@@ -2598,8 +2674,35 @@ ${CHART_CSS}
 .e6 { background:#34c759; } .e7 { background:#a2c037; } .e8 { background:#ffcc00; color:#5a4800; } .e9 { background:#ff9500; } .e10 { background:#ff3b30; }
 @keyframes up { from { transform:translateY(100%); } } @keyframes fade { from { opacity:0; } }
 @keyframes pop { from { opacity:0; transform:translate(-50%,-48%) scale(.97); } }
-.toast { position:fixed; left:50%; transform:translateX(-50%); top:calc(12px + env(safe-area-inset-top)); z-index:60; background:rgba(30,30,30,.92); color:#fff; padding:10px 18px; border-radius:22px; font-size:.9rem; box-shadow:0 4px 16px rgba(0,0,0,.25); max-width:90%; text-align:center; animation:fade .2s; }
-.wide .toast { top:auto; bottom:24px; } .toast.err { background:var(--hp-bad); }
+.toast { position:fixed; left:50%; transform:translateX(-50%); z-index:60; background:rgba(30,30,30,.78); -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%); color:#fff; padding:10px 18px; border-radius:22px; font-size:.9rem; font-weight:500; letter-spacing:.01em; box-shadow:0 4px 16px rgba(0,0,0,.2); max-width:min(90%, 420px); text-align:center; animation:toastin .32s cubic-bezier(.2,.9,.3,1); }
+.narrow .toast { position:absolute; }
+.toast.err { background:color-mix(in srgb, var(--hp-bad) 92%, transparent); }
+@keyframes toastin { from { opacity:0; transform:translate(-50%, 10px) scale(.96); } }
+/* Press feedback: things react the moment they're touched, not when the finger lifts. */
+.btn, .iconbtn, .navbtn, .check, .cup, .mealtoggle, .sectiontoggle, .seg button, .linklike { transition:transform .1s ease-out, background-color .15s, opacity .15s; }
+.btn:active, .check:active, .seg button:active { transform:scale(.97); }
+.btn.primary:active { opacity:.88; }
+.navbtn:active .navicon, .iconbtn:active { transform:scale(.9); }
+.listrow:active, .foodrow:active, .tile:active, .card.lesson:active, .card.workout:active, .mealtoggle:active, .sectiontoggle:active { background:var(--hp-fill); }
+.listrow, .foodrow { border-radius:8px; } .linklike:active { opacity:.6; }
+/* Keyboard users see where they are; touch and mouse users don't get a ring. */
+button:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline:2px solid var(--hp-accent); outline-offset:2px; border-radius:10px; }
+/* Large numbers read tighter; tabular so they don't jiggle as they change. */
+.big { letter-spacing:-.01em; } h2 { letter-spacing:-.01em; }
+.scrim.out { opacity:0; transition:opacity .2s; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet.anim, .wide .sheet.anim, .toast { animation:fade .2s; }
+  .ringfg, .fill, .cup, .btn, .iconbtn, .check, details.how summary::after { transition:none; }
+  .btn:active, .check:active, .cup:active, .iconbtn:active, .navbtn:active .navicon { transform:none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bottomnav, .toast { -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .bottomnav { background:var(--hp-card); } .toast { background:#1e1e1e; }
+}
+@media (prefers-contrast: more) {
+  .card, .tile, .bottomnav, .sheet { border:1px solid var(--hp-text); }
+  .muted { color:var(--hp-text); opacity:.8; }
+}
 @media (max-width: 370px) { .sethead, .setrow { grid-template-columns: 30px minmax(0,1fr) 60px 50px 40px; gap:6px; } .ringwrap { width:104px; height:104px; } }
 `;
 

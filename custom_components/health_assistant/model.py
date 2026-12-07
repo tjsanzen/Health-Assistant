@@ -723,7 +723,7 @@ class HealthModel:
             from .food_db import normalize_barcode
             code = normalize_barcode(food["barcode"])
             if not code:
-                raise ValidationError("That barcode doesn't look right — it should be 8 to 14 digits")
+                raise ValidationError("A barcode should be 8 to 14 digits")
             item["barcode"] = code
         self.data["custom_foods"].append(item)
         self._changed()
