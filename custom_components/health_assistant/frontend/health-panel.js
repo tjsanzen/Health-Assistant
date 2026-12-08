@@ -654,8 +654,8 @@ class HealthAssistantPanel extends HTMLElement {
     const amt = metric ? Math.abs(o.change_kg) : Math.abs(o.change_lb);
     const unit = metric ? (amt === 1 ? "kilogram" : "kilograms") : (amt === 1 ? "pound" : "pounds");
     const moved = o.direction === "steady"
-      ? `your weight held steady (${r1(amt)} ${unit} ${o.change_lb >= 0 ? "up" : "down"})`
-      : `${o.direction === "gain" ? "gained" : "lost"} ${r1(amt)} ${unit}`;
+      ? `your weight trend held steady (${r1(amt)} ${unit} ${o.change_lb >= 0 ? "up" : "down"})`
+      : `your weight trend went ${o.direction === "gain" ? "up" : "down"} ${r1(amt)} ${unit}`;
     const m = o.maintenance, kc = (n) => `${r0(n)} calories`;
     const notes = {
       "lose:loss": ["On track", "You're losing at a steady pace. Keep eating around your current average and it should continue."],
@@ -669,12 +669,21 @@ class HealthAssistantPanel extends HTMLElement {
       "maintain:loss": ["Check-in", `Your weight dipped a little. Eating closer to ${kc(m)} a day should keep it steady.`],
     };
     const [chip, note] = notes[`${o.goal}:${o.direction}`] || notes[`maintain:${o.direction}`];
-    const formula = o.formula_maintenance && Math.abs(o.formula_maintenance - m) >= 100
-      ? ` The calculation from your profile estimates ${kc(o.formula_maintenance)}, so your body may be burning ${m > o.formula_maintenance ? "more" : "less"} than the formula expects.` : "";
+    // When the profile's formula disagrees, list the usual reasons instead of picking one.
+    const lo = o.maintenance_low ?? m, hi = o.maintenance_high ?? m, f = o.formula_maintenance;
+    let formula = "";
+    if (f && (f < lo - 100 || f > hi + 100)) {
+      formula = hi < f
+        ? ` Your profile's calculation says ${kc(f)}. The gap could mean your body burns less than the formula expects, some portions were logged bigger than you ate them, or you're holding extra water (a new training block, more salt or more carbs can do that).`
+        : ` Your profile's calculation says ${kc(f)}. The gap could mean your body burns more than the formula expects, some food didn't get logged, or part of the loss was water rather than fat.`;
+      formula += " Treat both numbers as estimates.";
+    }
+    const range = lo === hi ? `about ${r0(lo)} calories a day` : `about ${r0(lo)}–${r0(hi)} calories a day`;
+    const pct = Math.round((o.fat_share_low ?? 0.75) * 100);
     return `<div class="card observed ${o.tone}"><div class="row between"><h3>${icon("mdi:scale-bathroom")} Maintenance Calories</h3><span class="pill ${o.tone}">${chip}</span></div>
-      <p>Based on your weight and food tracking in the past month, we estimate your maintenance calorie point is <b>${r0(m)} calories per day</b>. You ate an average of ${r0(o.avg_kcal)} calories per day over the past 30 days and ${moved}.</p>
+      <p>Based on your weight trend and food logs over the past ${o.days} days, your maintenance is probably <b>${range}</b>. You ate an average of ${r0(o.avg_kcal)} calories a day, and ${moved}.</p>
       <p class="muted small">${esc(note)}${esc(formula)}</p>
-      <div class="muted xsmall">Weight change over ${o.days} days (${o.start_weigh_ins} + ${o.end_weigh_ins} weigh-ins averaged), at 3,600 calories per lb.</div></div>`;
+      <div class="muted xsmall">From a trend line through ${o.weigh_ins} weigh-ins over ${o.weigh_in_days} days. The range assumes ${pct}–100% of the change was fat, at 3,600 calories per lb.</div></div>`;
   }
 
   _lessonsHtml() {

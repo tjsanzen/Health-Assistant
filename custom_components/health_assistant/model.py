@@ -59,6 +59,7 @@ LEARN_CARB_HIGH_SHARE = 1.25  # carbs over 125% of the target (and above the tra
 OBS_FOOD_DAYS = 30             # observed maintenance: days of food logged in a row
 OBS_START_MIN, OBS_START_MAX = 25, 40   # days ago for the starting weigh-ins
 OBS_KCAL_PER_LB = 3600
+OBS_FAT_SHARE_LOW = 0.75       # low end of the range: a quarter of the change was water
 OBS_STEADY_LB = 1.0            # within ±1 lb counts as holding steady
 OBS_MIN_KCAL, OBS_MAX_KCAL = 1000, 6000
 FAT_WEEK_MIN_DAYS = 5          # logged days (of the last 7) before "fat burned this week" shows
@@ -585,22 +586,23 @@ class HealthModel:
                 "observed": self.observed_maintenance()}
 
     def observed_maintenance(self) -> dict | None:
-        """Maintenance calories from real data: what you ate vs. how your weight moved.
+        """Maintenance calories from real data: what you ate vs. how your weight trended.
 
         Shown only with 30 days of food logged in a row (the 30 finished days before today),
-        a weigh-in in the last 7 days and one 25–40 days ago. Each end is an average of
-        weigh-ins: all of the last 7 days, and the 7-day stretch in the 25–40 day window with
-        the most weigh-ins (ties: closest to 30 days ago). Weight change is turned into
-        calories at 3,600 kcal per lb, spread over the days between the two averages.
+        a weigh-in in the last 7 days and one 25-40 days ago. A straight trend line through
+        every weigh-in from the last 40 days gives the rate of change, which daily scale swings
+        barely move. Intake is averaged over the same stretch (from the first weigh-in used
+        to yesterday). The change is turned into calories at 3,600 kcal per lb, as a range:
+        the "all fat" end, and an end that assumes a quarter of the change was water.
         """
         now = self._now()
         today = now.date()
-        days = [(today - timedelta(days=b)).isoformat() for b in range(1, OBS_FOOD_DAYS + 1)]
-        kcal = {}
+        kcal: dict[str, float] = {}
+        oldest = (today - timedelta(days=OBS_START_MAX + 1)).isoformat()
         for i in self.data["food_log"]:
-            if i["date"] in days:
+            if oldest <= i["date"] < today.isoformat():
                 kcal[i["date"]] = kcal.get(i["date"], 0) + (i.get("kcal") or 0)
-        if len(kcal) < OBS_FOOD_DAYS:
+        if any((today - timedelta(days=b)).isoformat() not in kcal for b in range(1, OBS_FOOD_DAYS + 1)):
             return None
 
         def when(v: dict) -> datetime:
@@ -609,30 +611,34 @@ class HealthModel:
                 d = d.replace(tzinfo=now.tzinfo)
             return d
 
-        weights = [(when(v), v["value"]) for v in self.data["vitals"] if v["type"] == "weight" and v.get("value")]
         age = lambda t: (now - t).total_seconds() / 86400
-        end = [(t, w) for t, w in weights if 0 <= age(t) <= 7]
-        early = sorted([(t, w) for t, w in weights if OBS_START_MIN <= age(t) <= OBS_START_MAX], key=lambda x: x[0])
-        if not end or not early:
+        pts = sorted(((age(when(v)), v["value"]) for v in self.data["vitals"]
+                      if v["type"] == "weight" and v.get("value")), reverse=True)
+        pts = [(a, w) for a, w in pts if 0 <= a <= OBS_START_MAX]
+        if not any(a <= 7 for a, _ in pts) or not any(a >= OBS_START_MIN for a, _ in pts):
             return None
-        best = None
-        for t0, _ in early:  # each weigh-in starts a candidate 7-day stretch
-            group = [(t, w) for t, w in early if 0 <= (t - t0).total_seconds() / 86400 <= 7]
-            mid = sum(age(t) for t, _ in group) / len(group)
-            key = (len(group), -abs(mid - 30))
-            if best is None or key > best[0]:
-                best = (key, group)
-        start = best[1]
-        mean_t = lambda g: sum(age(t) for t, _ in g) / len(g)
-        span = mean_t(start) - mean_t(end)
-        if span < 14:
+        # Least-squares trend: x = days (forward in time), y = kg.
+        xs = [-a for a, _ in pts]
+        ys = [w for _, w in pts]
+        xm, ym = sum(xs) / len(xs), sum(ys) / len(ys)
+        var = sum((x - xm) ** 2 for x in xs)
+        if var <= 0:
             return None
-        w0 = sum(w for _, w in start) / len(start)
-        w1 = sum(w for _, w in end) / len(end)
-        change_lb = (w1 - w0) * LB_PER_KG
-        avg_kcal = sum(kcal.values()) / len(kcal)
-        maintenance = avg_kcal - change_lb * OBS_KCAL_PER_LB / span
-        if not OBS_MIN_KCAL <= maintenance <= OBS_MAX_KCAL:
+        slope_kg = sum((x - xm) * (y - ym) for x, y in zip(xs, ys)) / var   # kg per day
+        span = pts[0][0] - pts[-1][0]                                          # days of weigh-ins
+        # Intake over the same stretch: logged days from the first weigh-in used to yesterday.
+        n_days = max(OBS_FOOD_DAYS, min(OBS_START_MAX, math.floor(pts[0][0])))
+        window = [(today - timedelta(days=b)).isoformat() for b in range(1, n_days + 1)]
+        logged = [kcal[d] for d in window if d in kcal]
+        avg_kcal = sum(logged) / len(logged)
+        change_lb = slope_kg * LB_PER_KG * len(window)   # trend change over those days
+        all_fat = avg_kcal - slope_kg * LB_PER_KG * OBS_KCAL_PER_LB
+        part_fat = avg_kcal - slope_kg * LB_PER_KG * OBS_KCAL_PER_LB * OBS_FAT_SHARE_LOW
+        lo, hi = sorted((all_fat, part_fat))
+        rnd = lambda v: int(round(v / 25) * 25)
+        lo, hi = rnd(lo), rnd(hi)
+        mid = (lo + hi) / 2
+        if not OBS_MIN_KCAL <= mid <= OBS_MAX_KCAL:
             return None  # usually a logging gap (missed snacks) or a scale glitch: don't guess
         e = self.energy() or {}
         goal = e.get("goal", "maintain")
@@ -640,9 +646,11 @@ class HealthModel:
         tone = ("positive" if (goal, direction) in {("lose", "loss"), ("gain", "gain"), ("maintain", "steady")}
                 else "checkin")
         return {
-            "maintenance": round(maintenance), "avg_kcal": round(avg_kcal),
-            "change_lb": round(change_lb, 1), "change_kg": round(w1 - w0, 2), "days": round(span),
-            "start_weigh_ins": len(start), "end_weigh_ins": len(end),
+            "maintenance": round(mid), "maintenance_low": lo, "maintenance_high": hi,
+            "avg_kcal": round(avg_kcal), "days": len(window), "logged_days": len(logged),
+            "change_lb": round(change_lb, 1), "change_kg": round(change_lb / LB_PER_KG, 2),
+            "weigh_ins": len(pts), "weigh_in_days": round(span),
+            "fat_share_low": OBS_FAT_SHARE_LOW,
             "direction": direction, "goal": goal, "tone": tone,
             "formula_maintenance": round(e["maintenance"]) if e.get("maintenance") else None,
             "target": round(e["target"]) if e.get("target") else None,

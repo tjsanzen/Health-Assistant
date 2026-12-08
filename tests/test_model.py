@@ -416,27 +416,31 @@ def test_exercise_progress():
 def test_observed_maintenance():
     m, clock, _ = make()  # 80 kg now -> target 75 kg: goal "lose"
     now = datetime(2026, 11, 9, 12)
+    LB = 2.2046226218
     m.data["vitals"] = [v for v in m.data["vitals"] if v["type"] != "weight"]
     for back in range(1, 31):
         clock.t = now - timedelta(days=back)
         m.add_food({"name": "x", "kcal": 2000})
     clock.t = now
     assert m.observed_maintenance() is None  # no weigh-ins yet
-    m.add_vital("weight", {"value": 81.0}, recorded_at=(now - timedelta(days=31)).isoformat())
-    m.add_vital("weight", {"value": 81.2}, recorded_at=(now - timedelta(days=29)).isoformat())
-    assert m.observed_maintenance() is None  # nothing in the last week
-    m.add_vital("weight", {"value": 80.0}, recorded_at=(now - timedelta(days=2)).isoformat())
+    # Weigh-ins every 3 days from 33 days ago to today, falling 0.05 kg a day,
+    # with +-0.4 kg of water noise that the trend line should ignore.
+    for i, back in enumerate(range(33, -1, -3)):
+        noise = (0.4, -0.4, -0.4, 0.4)[i % 4]  # balanced: no tilt of its own
+        m.add_vital("weight", {"value": 81.65 - 0.05 * (33 - back) + noise},
+                    recorded_at=(now - timedelta(days=back)).isoformat())
     o = m.observed_maintenance()
-    span = 30 - 2
-    expect = 2000 - ((80.0 - 81.1) * 2.2046226218) * 3600 / span
-    assert abs(o["maintenance"] - expect) < 2 and o["direction"] == "loss" and o["tone"] == "positive"
-    assert o["avg_kcal"] == 2000 and o["start_weigh_ins"] == 2 and o["end_weigh_ins"] == 1
+    burn = 0.05 * LB * 3600            # ~397 kcal a day of deficit if it was all fat
+    assert abs(o["maintenance_high"] - (2000 + burn)) <= 25
+    assert abs(o["maintenance_low"] - (2000 + burn * 0.75)) <= 25
+    assert o["direction"] == "loss" and o["tone"] == "positive" and o["avg_kcal"] == 2000
+    assert o["days"] == 33 and o["logged_days"] == 30 and o["weigh_ins"] == 12
+    assert abs(o["change_lb"] - (-0.05 * LB * 33)) < 0.3
     m.update_profile({"target_weight_kg": 90})  # now trying to gain: same loss is a check-in
     assert m.observed_maintenance()["tone"] == "checkin"
     m.data["food_log"] = [i for i in m.data["food_log"] if i["date"] != (now - timedelta(days=10)).date().isoformat()]
     assert m.observed_maintenance() is None  # a missed day breaks the 30 in a row
     assert "observed" in m.learn()
-
 
 def test_learn_carbs_and_fat():
     m, clock, _ = make()
