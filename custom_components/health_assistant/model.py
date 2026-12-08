@@ -44,6 +44,10 @@ WATER_CARDIO_MUSCLES = {"cardio", "sports"}
 WATER_MIN_PER_KM = 6            # cardio logged as distance only: assume 6 min per km
 WATER_MIN_PER_SET = 20          # cardio with neither time nor distance
 FIBER_G_PER_1000_KCAL = 14
+PROGRESS_MAX_RPE = 7     # every rated working set at or below this effort = time to progress
+PROGRESS_PCT = 0.05      # +5% weight (compound) or reps (isolation)
+PROGRESS_STEP_LB = 5     # weights are rounded to these plate steps
+PROGRESS_STEP_KG = 2.5
 KCAL_DEFICIT_1LB_WEEK = 500  # ~3,500 kcal per lb of fat / 7 days
 PROTEIN_RANGE_TOP = 1.0      # g per lb, top of the {protein} range
 LEARN_MIN_DAYS = 5          # logged days (of the last 7) before recommendations appear
@@ -1149,7 +1153,66 @@ class HealthModel:
         return prs
 
     def last_info(self, exercise_id: str) -> dict:
-        return {"sets": self.last_performance(exercise_id), "rest_s": self.rest_for(exercise_id)}
+        sets = self.last_performance(exercise_id)
+        return {"sets": sets, "rest_s": self.rest_for(exercise_id), "suggest": self.progression(exercise_id, sets)}
+
+    def progression(self, exercise_id: str, sets: list[dict] | None = None) -> dict | None:
+        """Progressive overload: if every rated working set last time felt easy (effort 7 or
+        lower, 3+ reps left), suggest the next step for this session.
+
+        Compound lifts (library tier 1-3, or no tier): +5% weight, rounded to 5 lb / 2.5 kg and
+        always at least one step. Isolation (tier 4): same weight, 5% more reps (at least +1).
+        Assisted machines: 5% less assistance. Bodyweight moves: +1 rep.
+        Returns per-set targets for the working sets, in the order they were done last time."""
+        sets = self.last_performance(exercise_id) if sets is None else sets
+        ex = self.exercise(exercise_id) or {}
+        kind = ex.get("kind", "weight_reps")
+        if kind not in ("weight_reps", "bodyweight_reps"):
+            return None
+        work = [s for s in sets if s.get("type") == "working" and (s.get("reps") or s.get("weight"))]
+        rated = [s for s in work if s.get("rpe") is not None]
+        if not work or any(s.get("type") == "failure" for s in sets):
+            return None
+        if len(rated) < min(2, len(work)) or any(s["rpe"] > PROGRESS_MAX_RPE for s in rated):
+            return None
+        imperial = self.profile.get("units") != "metric"
+        step_kg = PROGRESS_STEP_LB / LB_PER_KG if imperial else PROGRESS_STEP_KG
+        to_disp = (lambda kg: kg * LB_PER_KG) if imperial else (lambda kg: kg)
+        step = PROGRESS_STEP_LB if imperial else PROGRESS_STEP_KG
+
+        def from_disp(v: float) -> float:
+            return round(v / LB_PER_KG, 3) if imperial else round(v, 2)
+
+        name = f'{exercise_id} {ex.get("name", "")}'.lower()
+        if kind == "bodyweight_reps":
+            mode = "reps"
+        elif "assisted" in name:
+            mode = "assist"
+        elif ex.get("tier") == 4:
+            mode = "reps"
+        else:
+            mode = "weight"
+
+        def more_reps(r: int | None) -> int | None:
+            return None if not r else max(r + 1, math.ceil(r * (1 + PROGRESS_PCT)))
+
+        targets = []
+        for s in work:
+            w, r = s.get("weight"), s.get("reps")
+            if mode == "weight" and w:
+                d = to_disp(w)
+                nd = max(round(d * (1 + PROGRESS_PCT) / step) * step, d + step)
+                targets.append({"weight": from_disp(nd), "reps": r})
+            elif mode == "assist" and w:
+                d = to_disp(w)
+                nd = max(0.0, min(round(d * (1 - PROGRESS_PCT) / step) * step, d - step))
+                targets.append({"weight": from_disp(nd), "reps": r})
+            else:
+                targets.append({"weight": w, "reps": more_reps(r)})
+        top = max(range(len(work)), key=lambda i: ((work[i].get("weight") or 0), (work[i].get("reps") or 0)))
+        return {"mode": mode, "max_rpe": max(s["rpe"] for s in rated), "targets": targets,
+                "from": {"weight": work[top].get("weight"), "reps": work[top].get("reps")},
+                "to": targets[top]}
 
     def last_performance(self, exercise_id: str) -> list[dict]:
         """Sets from the most recent finished workout containing this exercise."""

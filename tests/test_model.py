@@ -548,3 +548,44 @@ def test_builtin_programs():
         assert names == ["Full Body A", "Full Body B", "Full Body C", "Full Body A"]
     finally:
         shutil.rmtree(d)
+
+
+def test_progression_suggestions():
+    m, clock, _ = make()  # imperial
+    LB = 2.2046226218
+    def log(ex_id, sets, day):
+        m.data["workouts"].append({"id": f"{ex_id}{day}", "name": "x", "started_at": f"2026-11-{day:02d}T09:00:00",
+                                   "exercises": [{"exercise_id": ex_id, "sets": sets}]})
+    W = lambda lb: lb / LB
+    # Compound, every set easy -> +5% rounded to 5 lb (225 -> 236.25 -> 235)
+    log("bench_press", [{"type": "warmup", "weight": W(135), "reps": 10, "rpe": None},
+                        {"type": "working", "weight": W(225), "reps": 5, "rpe": 7},
+                        {"type": "working", "weight": W(225), "reps": 5, "rpe": 6}], 1)
+    g = m.progression("bench_press")
+    assert g["mode"] == "weight" and round(g["to"]["weight"] * LB) == 235 and g["to"]["reps"] == 5
+    assert len(g["targets"]) == 2  # warm-ups are left alone
+    # Small weights still go up by at least one 5 lb step (20 -> 25)
+    log("db_bench_press", [{"type": "working", "weight": W(20), "reps": 10, "rpe": 6}] * 2, 1)
+    assert round(m.progression("db_bench_press")["to"]["weight"] * LB) == 25
+    # Isolation (tier 4): same weight, more reps (12 -> 13)
+    log("lateral_raise", [{"type": "working", "weight": W(15), "reps": 12, "rpe": 7}] * 3, 1)
+    g = m.progression("lateral_raise")
+    assert g["mode"] == "reps" and g["to"]["reps"] == 13 and round(g["to"]["weight"] * LB) == 15
+    # One hard set -> no suggestion
+    log("squat", [{"type": "working", "weight": W(185), "reps": 5, "rpe": 7},
+                  {"type": "working", "weight": W(185), "reps": 5, "rpe": 9}], 1)
+    assert m.progression("squat") is None
+    # Unrated sets -> no suggestion (not enough to go on)
+    log("deadlift", [{"type": "working", "weight": W(225), "reps": 5, "rpe": None}] * 3, 1)
+    assert m.progression("deadlift") is None
+    # Assisted: less assistance (60 -> 55)
+    log("assisted_pull_up", [{"type": "working", "weight": W(60), "reps": 8, "rpe": 6}] * 2, 1)
+    g = m.progression("assisted_pull_up")
+    assert g["mode"] == "assist" and round(g["to"]["weight"] * LB) == 55
+    # Bodyweight: +1 rep
+    log("pull_up", [{"type": "working", "weight": None, "reps": 8, "rpe": 7}] * 2, 1)
+    assert m.progression("pull_up")["to"]["reps"] == 9
+    # Only the latest session counts
+    log("bench_press", [{"type": "working", "weight": W(235), "reps": 5, "rpe": 9}] * 2, 5)
+    assert m.progression("bench_press") is None
+    assert "suggest" in m.last_info("lateral_raise")

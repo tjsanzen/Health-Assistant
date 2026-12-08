@@ -188,6 +188,16 @@ function prevFor(last, sets, i) {
   const n = sets.slice(0, i).filter((x) => warm(x) === isWarm).length;
   return list.filter((x) => warm(x) === isWarm)[n] || null;
 }
+/** What to aim for in a set: last time's numbers, stepped up when last time felt easy (see
+    progression() in model.py). Only working sets are stepped up; warm-ups stay as they were. */
+function targetFor(last, sets, i) {
+  const prev = prevFor(last, sets, i);
+  const sug = last?.suggest;
+  if (!prev || !sug?.targets?.length || sets[i].type !== "working") return prev;
+  const n = sets.slice(0, i).filter((x) => x.type === "working").length;
+  const t = sug.targets[Math.min(n, sug.targets.length - 1)];
+  return { ...prev, weight: t.weight ?? prev.weight, reps: t.reps ?? prev.reps, suggested: true };
+}
 const prCount = (w) => new Set((w.prs || []).map((p) => p.exercise_id)).size;
 function blankSet(type = "working", prev) {
   return { id: rid(), type, weight: prev?.weight ?? null, reps: prev?.reps ?? null, rpe: null,
@@ -711,6 +721,19 @@ class HealthAssistantPanel extends HTMLElement {
       </div>${seg}${body}`;
   }
 
+  /** "↑ 236 lb" / "↑ 13 reps" beside the rest time when last session felt easy. */
+  _progressNote(last) {
+    const g = last?.suggest;
+    if (!g?.to) return "";
+    const u = this._units;
+    const text = g.mode === "weight" ? `${r1(u.wOut(g.to.weight))} ${u.w}`
+      : g.mode === "assist" ? `${r1(u.wOut(g.to.weight))} ${u.w} assist`
+      : `${g.to.reps} reps`;
+    const why = `Every set felt easy last time (effort ${g.max_rpe} or less), so the numbers are stepped up: ${
+      g.mode === "weight" ? "5% more weight" : g.mode === "assist" ? "5% less assistance" : "more reps"}.`;
+    return `<button class="upnote" data-action="progressInfo" data-why="${esc(why)}" aria-label="${esc(why)}">${icon("mdi:arrow-up-bold")} ${esc(text)}</button>`;
+  }
+
   _supersetLabels() {
     const map = {};
     let i = 0;
@@ -731,13 +754,15 @@ class HealthAssistantPanel extends HTMLElement {
       const rows = e.sets.map((x, si) => {
         if (x.type === "working") n++;
         const prev = prevFor(last, e.sets, si);
+        const tgt = targetFor(last, e.sets, si);
+        const up = tgt?.suggested ? " up" : "";
         const ph = (v) => (v == null ? "" : v);
         let inputs;
         if (kind === "duration") inputs = `<input class="cell wide" inputmode="numeric" data-set="duration_s" data-e="${ei}" data-s="${si}" value="${ph(x.duration_s)}" placeholder="${ph(prev?.duration_s)}" aria-label="Seconds">`;
         else if (kind === "distance") inputs = `<input class="cell" inputmode="decimal" data-set="distance" data-e="${ei}" data-s="${si}" value="${x.distance_m != null ? u.dOut(x.distance_m) : ""}" placeholder="${prev?.distance_m != null ? u.dOut(prev.distance_m) : ""}" aria-label="Distance">
             <input class="cell" inputmode="decimal" data-set="minutes" data-e="${ei}" data-s="${si}" value="${x.duration_s != null ? r1(x.duration_s / 60) : ""}" aria-label="Minutes">`;
-        else inputs = `<input class="cell" inputmode="decimal" data-set="weight" data-e="${ei}" data-s="${si}" value="${x.weight != null ? u.wOut(x.weight) : ""}" placeholder="${prev?.weight != null ? u.wOut(prev.weight) : ""}" aria-label="${u.wCol}">
-            <input class="cell" inputmode="numeric" data-set="reps" data-e="${ei}" data-s="${si}" value="${ph(x.reps)}" placeholder="${ph(prev?.reps)}" aria-label="Reps">`;
+        else inputs = `<input class="cell${tgt?.weight !== prev?.weight ? up : ""}" inputmode="decimal" data-set="weight" data-e="${ei}" data-s="${si}" value="${x.weight != null ? u.wOut(x.weight) : ""}" placeholder="${tgt?.weight != null ? u.wOut(tgt.weight) : ""}" aria-label="${u.wCol}">
+            <input class="cell${tgt?.reps !== prev?.reps ? up : ""}" inputmode="numeric" data-set="reps" data-e="${ei}" data-s="${si}" value="${ph(x.reps)}" placeholder="${ph(tgt?.reps)}" aria-label="Reps">`;
         return `<div class="setrow ${x.completed ? "done" : ""} k-${kind}">
           <button class="setbtn" data-action="setMenu" data-e="${ei}" data-s="${si}" aria-label="Set type">${this._setBadge(x.type, n)}</button>
           <button class="prev" data-action="usePrev" data-e="${ei}" data-s="${si}">${esc(this._prevText(kind, prev))}</button>
@@ -751,7 +776,7 @@ class HealthAssistantPanel extends HTMLElement {
           <button class="extitle" data-action="openExercise" data-id="${e.exercise_id}">${esc(ex.name)}</button>
           <button class="iconbtn" data-action="exMenu" data-e="${ei}" aria-label="Exercise options">${icon("mdi:dots-horizontal")}</button>
         </div>
-        <div class="exmeta">${ss}<span>${icon("mdi:timer-outline")} ${fmtRest(e.rest_s ?? 120)}</span></div>
+        <div class="exmeta">${ss}<span>${icon("mdi:timer-outline")} ${fmtRest(e.rest_s ?? 120)}</span>${this._progressNote(last)}</div>
         <div class="sethead k-${kind}"><span>Set</span><span>Previous</span>${cols.map((h) => `<span>${h}</span>`).join("")}<span>${icon("mdi:check")}</span></div>
         ${rows}
         <button class="btn soft full" data-action="addSet" data-e="${ei}">${icon("mdi:plus")} Add set</button>
@@ -1565,7 +1590,7 @@ class HealthAssistantPanel extends HTMLElement {
     const below = ["bottomnav", "rest"].reduce((h, id) => h + (this.shadowRoot.getElementById(id)?.offsetHeight || 0), 0);
     el.innerHTML = `<div class="toast ${err ? "err" : ""}" role="status" style="bottom:${below + 14}px">${esc(msg)}</div>`;
     clearTimeout(this._toastT);
-    this._toastT = setTimeout(() => (el.innerHTML = ""), 2600);
+    this._toastT = setTimeout(() => (el.innerHTML = ""), Math.max(2600, String(msg).length * 55)); // longer messages stay up longer
   }
 
   _exName(id) { return this._exMap?.[id]?.name || id; }
@@ -1663,7 +1688,7 @@ class HealthAssistantPanel extends HTMLElement {
   async _completeSet(ei, si) {
     const s = this._s, ex = s.active.exercises[ei], x = ex.sets[si];
     const kind = this._exMap[ex.exercise_id]?.kind || "weight_reps";
-    const prev = prevFor(s.last[ex.exercise_id], ex.sets, si);
+    const prev = targetFor(s.last[ex.exercise_id], ex.sets, si);
     // An empty field accepts last time's number (shown as the placeholder).
     for (const k of ["weight", "reps", "duration_s", "distance_m"]) if (x[k] == null && prev?.[k] != null) x[k] = prev[k];
     const missing = kind === "duration" ? x.duration_s == null : kind === "distance" ? x.distance_m == null : x.reps == null;
@@ -1703,7 +1728,7 @@ class HealthAssistantPanel extends HTMLElement {
       const si = ex.sets.findIndex((x) => !x.completed);
       if (si === -1) continue;
       const x = ex.sets[si];
-      const prev = prevFor(s.last[ex.exercise_id], ex.sets, si);
+      const prev = targetFor(s.last[ex.exercise_id], ex.sets, si);
       const merged = { ...x };
       for (const k of ["weight", "reps", "duration_s", "distance_m"]) if (merged[k] == null && prev?.[k] != null) merged[k] = prev[k];
       const n = ex.sets.slice(0, si + 1).filter((y) => y.type === "working").length;
@@ -1835,6 +1860,7 @@ class HealthAssistantPanel extends HTMLElement {
 
         /* templates */
         case "newTemplate": this._openSheet({ kind: "template", tpl: { name: "", exercises: [] } }); break;
+        case "progressInfo": this._toast(d.why); break;
         case "tplMenu": {
           const t = s.templates.find((x) => x.id === d.id);
           if (!t) break;
@@ -2514,6 +2540,9 @@ details.how > p { margin:6px 0 0; }
 .card.tpl { display:flex; align-items:center; gap:12px; }
 .tplinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
 .tplacts { display:flex; align-items:center; gap:2px; flex:0 0 auto; }
+.upnote { display:inline-flex; align-items:center; gap:3px; color:#248a3d; background:color-mix(in srgb, #34c759 15%, transparent); border-radius:999px; padding:1px 8px 1px 5px; font-size:.78rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.upnote ha-icon { --mdc-icon-size:14px; }
+.cell.up::placeholder { color:#34c759; opacity:1; font-weight:600; }
 .btn.tint { background:color-mix(in srgb, var(--hp-accent) 14%, transparent); color:var(--hp-accent); }
 .demo { display:block; width:100%; max-height:320px; object-fit:contain; border-radius:12px; background:#fff; margin:12px 0; }
 .steps { padding-left:20px; margin:0; } .steps li { margin:4px 0; }
