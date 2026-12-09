@@ -10,6 +10,9 @@
  *       exercise_name: bench_press    (id or name; the closest match is used)
  *       time: 30                      (days, or all_time — the default)
  *       metric: e1rm                  (optional: e1rm, weight, volume, reps, duration_s, distance_m)
+ *   type: custom:health-assistant-workout-total  → all-time workout count
+ *   type: custom:health-assistant-workout-weeks  → workouts per week as bars with your goal line
+ *       weeks: 6                      (optional, 1-52)
  *
  * Optional on every card:  profile: Anna   (profile name or id; default = your linked profile)
  * Loaded automatically on every dashboard by the integration — no resource to add.
@@ -798,6 +801,88 @@ class ExerciseProgressCard extends HACard {
   disconnectedCallback() { super.disconnectedCallback(); this._ro?.disconnect(); }
 }
 
+/* ========================================================= workout totals */
+/** Workouts per week as bars with the goal as a dashed line (same as the Health panel). */
+function weeklyBarsHtml(data) {
+  const weeks = data?.weeks || [];
+  if (!weeks.length) return "";
+  const target = data.target || 0;
+  const top = Math.max(target, ...weeks.map((w) => w.count), 1);
+  const max = Math.ceil(top * 1.2) || 1;
+  const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const cols = weeks.map((w) => {
+    const met = target && w.count >= target;
+    const tip = `${w.current ? "This week" : `Week of ${fmt(w.start)}`}: ${w.count} workout${w.count === 1 ? "" : "s"}`;
+    return `<div class="wcol" title="${tip}"><span class="wval">${w.count}</span><div class="wbar ${met ? "met" : ""} ${w.current ? "cur" : ""}" style="height:${(w.count / max) * 100}%"></div>
+      <span class="wlbl ${w.current ? "now" : ""}">${w.current ? "This wk" : fmt(w.start)}</span></div>`;
+  }).join("");
+  const line = target ? `<div class="wtarget" style="bottom:${(target / max) * 100}%"></div>` : "";
+  // The goal is named in a small key above the bars, so it never covers a bar's number.
+  const key = target ? `<div class="wkey"><i></i>Goal: ${Math.round(target * 10) / 10} a week</div>` : "";
+  // With a goal set, the bars and line say it all. Without one, point to where it's set.
+  const foot = target ? "" : `<div class="wfoot">Set a weekly goal in Health → Profile → Body & goal.</div>`;
+  return `${key}<div class="wbars"><div class="wplot">${line}${cols}</div></div>${foot}`;
+}
+const WEEK_CSS = `
+  .wbars { padding:8px 0 22px; }
+  .wkey { display:flex; align-items:center; justify-content:flex-end; gap:6px; font-size:.72rem; font-weight:600; color:#248a3d; margin-top:-26px; min-height:16px; }
+  .wkey i { width:16px; border-top:1.5px dashed #34c759; }
+  .wplot { position:relative; display:flex; align-items:flex-end; gap:10px; height:104px; }
+  .wcol { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
+  .wval { font-size:.72rem; font-weight:600; color:var(--hc-muted); margin-bottom:3px; font-variant-numeric:tabular-nums; }
+  .wbar { width:100%; max-width:34px; min-height:3px; border-radius:6px 6px 3px 3px; background:color-mix(in srgb, var(--hc-accent) 45%, transparent); }
+  .wbar.met { background:#34c759; }
+  .wbar.cur:not(.met) { background:color-mix(in srgb, var(--hc-accent) 20%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--hc-accent) 60%, transparent); }
+  .wlbl { position:absolute; bottom:-19px; font-size:.68rem; color:var(--hc-muted); white-space:nowrap; } .wlbl.now { color:var(--primary-text-color); font-weight:600; }
+  .wtarget { position:absolute; left:0; right:0; border-top:1.5px dashed #34c759; z-index:1; pointer-events:none; }
+  .wfoot { font-size:.78rem; color:var(--hc-muted); text-align:center; margin-top:4px; }
+`;
+
+class WorkoutTotalCard extends HACard {
+  static getStubConfig() { return {}; }
+  get refreshEvery() { return 10 * 60 * 1000; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: 6, rows: 3, min_columns: 3, min_rows: 2 }; }
+  async refresh() {
+    try { this._d = await this.ws("workout/weeks", { weeks: 1 }); this._error = null; }
+    catch (e) { this._error = e.message || String(e); }
+    this.render();
+  }
+  render() {
+    const d = this._d;
+    this.shadowRoot.innerHTML = `<style>${BASE_CSS}${NUTRI_CSS}
+        ha-card { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:2px; min-height:150px; }
+        .title { align-self:stretch; text-align:left; }
+        ha-icon { --mdc-icon-size:30px; color:#ff9500; }
+        .total { font-size:2.4rem; font-weight:700; line-height:1.05; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+      </style>
+      <ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}
+        ${this._error ? `<div class="err">${esc(this._error)}</div>` : !d ? `<div class="muted small">Loading…</div>` : `
+          <ha-icon icon="mdi:trophy-outline"></ha-icon>
+          <div class="total">${r0(d.total)}</div><div class="muted">workout${d.total === 1 ? "" : "s"} all time</div>`}
+      </ha-card>`;
+  }
+}
+
+class WorkoutWeeksCard extends HACard {
+  static getStubConfig() { return { weeks: 6 }; }
+  get refreshEvery() { return 10 * 60 * 1000; }
+  getCardSize() { return 4; }
+  getGridOptions() { return { columns: 6, rows: 4, min_columns: 6, min_rows: 3 }; }
+  async refresh() {
+    const weeks = Math.max(1, Math.min(52, parseInt(this._config.weeks, 10) || 6));
+    try { this._d = await this.ws("workout/weeks", { weeks }); this._error = null; }
+    catch (e) { this._error = e.message || String(e); }
+    this.render();
+  }
+  render() {
+    this.shadowRoot.innerHTML = `<style>${BASE_CSS}${NUTRI_CSS}${WEEK_CSS}</style>
+      <ha-card><div class="title">${esc(this._config.title || "Workouts per week")}</div>
+        ${this._error ? `<div class="err">${esc(this._error)}</div>` : this._d ? weeklyBarsHtml(this._d) : `<div class="muted small">Loading…</div>`}
+      </ha-card>`;
+  }
+}
+
 const define = (name, cls) => { if (!customElements.get(name)) customElements.define(name, cls); };
 define("health-assistant-lift-calendar", LiftCalendarCard);
 define("health-assistant-calorie-gauge", CalorieGaugeCard);
@@ -807,6 +892,8 @@ define("health-assistant-nutrition-today", NutritionTodayCard);
 define("health-assistant-nutrition-averages", NutritionAveragesCard);
 define("health-assistant-calorie-history", CalorieHistoryCard);
 define("health-assistant-exercise-progress", ExerciseProgressCard);
+define("health-assistant-workout-total", WorkoutTotalCard);
+define("health-assistant-workout-weeks", WorkoutWeeksCard);
 
 window.customCards = window.customCards || [];
 const add = (type, name, description) => { if (!window.customCards.some((c) => c.type === type)) window.customCards.push({ type, name, description, preview: true, documentationURL: "https://github.com/tjsanzen/health-assistant" }); };
@@ -817,4 +904,6 @@ add("health-assistant-nutrition-today", "Health Assistant: Calories & macros tod
 add("health-assistant-nutrition-averages", "Health Assistant: Nutrition averages", "Average calories and macros over 7 days, 30 days and all time.");
 add("health-assistant-calorie-history", "Health Assistant: Last 14 days", "Daily calories against your target and maintenance, with fat burned this week.");
 add("health-assistant-exercise-progress", "Health Assistant: Exercise progress", "A graph of one exercise over time, e.g. exercise_name: bench_press, time: 30.");
+add("health-assistant-workout-total", "Health Assistant: Total workouts", "Your all-time workout count.");
+add("health-assistant-workout-weeks", "Health Assistant: Workouts per week", "Bars for each of the last 6 weeks, with your weekly goal as a dashed line.");
 })();

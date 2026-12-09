@@ -32,6 +32,8 @@ PROFILE_FIELDS = {
     "barcode_scanner",
     # Workouts: program whose templates "Start workout" cycles through (None = empty workout)
     "active_program",
+    # Goal for the weekly workouts chart (falls back to lifting_days)
+    "workouts_per_week",
     # iPhone: step sensor from the Companion app, and Apple Health export
     "steps_sensor", "apple_health_export", "apple_health_shortcut",
 }
@@ -992,7 +994,9 @@ class HealthModel:
         self.data["active_workout"] = None
         self._changed()
         self._emit("workout_ended", workout)
-        return workout
+        # Which workout this was, all time (imports included). Not stored: deleting an
+        # older workout would make a stored number wrong.
+        return {**workout, "number": len(self.data["workouts"])}
 
     def discard_workout(self) -> None:
         self.data["active_workout"] = None
@@ -1162,7 +1166,39 @@ class HealthModel:
 
     def last_info(self, exercise_id: str) -> dict:
         sets = self.last_performance(exercise_id)
-        return {"sets": sets, "rest_s": self.rest_for(exercise_id), "suggest": self.progression(exercise_id, sets)}
+        return {"sets": sets, "rest_s": self.rest_for(exercise_id), "suggest": self.progression(exercise_id, sets),
+                "note": self.last_note(exercise_id)}
+
+    def workout_weeks(self, weeks: int = 6) -> dict:
+        """Workouts per week (Monday to Sunday) for the last `weeks` weeks, this week last,
+        plus the all-time total and the weekly goal."""
+        today = self._now().date()
+        monday = today - timedelta(days=today.weekday())
+        starts = [monday - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
+        counts = {s.isoformat(): 0 for s in starts}
+        for w in self.data["workouts"]:
+            d = date.fromisoformat(w["started_at"][:10])
+            key = (d - timedelta(days=d.weekday())).isoformat()
+            if key in counts:
+                counts[key] += 1
+        p = self.profile
+        target = p.get("workouts_per_week")
+        if target in (None, ""):
+            target = p.get("lifting_days")
+        first = min((w["started_at"] for w in self.data["workouts"]), default=None)
+        return {
+            "weeks": [{"start": s.isoformat(), "count": counts[s.isoformat()], "current": s == monday} for s in starts],
+            "target": float(target) if target not in (None, "") else None,
+            "total": len(self.data["workouts"]), "first": first,
+        }
+
+    def last_note(self, exercise_id: str) -> dict | None:
+        """The most recent note you left on this exercise, and when."""
+        for w in sorted(self.data["workouts"], key=lambda w: w["started_at"], reverse=True):
+            for ex in w["exercises"]:
+                if ex["exercise_id"] == exercise_id and (ex.get("notes") or "").strip():
+                    return {"text": ex["notes"].strip(), "date": w["started_at"]}
+        return None
 
     def progression(self, exercise_id: str, sets: list[dict] | None = None) -> dict | None:
         """Progressive overload: if every rated working set last time felt easy (effort 7 or

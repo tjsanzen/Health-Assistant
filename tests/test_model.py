@@ -593,3 +593,32 @@ def test_progression_suggestions():
     log("bench_press", [{"type": "working", "weight": W(235), "reps": 5, "rpe": 9}] * 2, 5)
     assert m.progression("bench_press") is None
     assert "suggest" in m.last_info("lateral_raise")
+
+
+def test_workout_number_and_exercise_notes():
+    m, clock, _ = make()
+    for day in range(3):
+        clock.t = datetime(2026, 11, 1 + day, 9)
+        w = m.start_workout()
+        w["exercises"] = [{"id": "e1", "exercise_id": "bench_press", "notes": "Seat 4" if day == 1 else "",
+                           "sets": [{"type": "working", "weight": 80, "reps": 5, "completed": True}]}]
+        m.update_active_workout(w)
+        done = m.finish_workout()
+        assert done["number"] == day + 1
+        assert "number" not in m.data["workouts"][-1]  # shown once, never stored
+    note = m.last_info("bench_press")["note"]
+    assert note["text"] == "Seat 4" and note["date"].startswith("2026-11-02")
+    assert m.last_info("squat")["note"] is None
+
+
+def test_workout_weeks():
+    m, clock, _ = make()                       # lifting_days 3 in the test profile
+    clock.t = datetime(2026, 12, 9, 12)        # a Wednesday; this week starts Mon Dec 7
+    for day in ("2026-12-07", "2026-12-08", "2026-11-30", "2026-11-24", "2026-11-26", "2026-11-28", "2026-10-01"):
+        m.data["workouts"].append({"id": day, "name": "x", "started_at": f"{day}T18:00:00", "exercises": []})
+    d = m.workout_weeks(6)
+    assert [w["start"] for w in d["weeks"]][-2:] == ["2026-11-30", "2026-12-07"]
+    assert [w["count"] for w in d["weeks"]] == [0, 0, 0, 3, 1, 2] and d["weeks"][-1]["current"]
+    assert d["total"] == 7 and d["target"] == 3 and d["first"].startswith("2026-10-01")
+    m.update_profile({"workouts_per_week": 4})
+    assert m.workout_weeks(2)["target"] == 4 and len(m.workout_weeks(2)["weeks"]) == 2

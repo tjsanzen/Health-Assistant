@@ -386,6 +386,11 @@ def _notify_targets(hass, model, msg):
     return notify_targets(hass)
 
 
+@command("workout/weeks", {vol.Optional("weeks", default=6): vol.All(int, vol.Range(min=1, max=52))})
+def _workout_weeks(hass, model, msg):
+    return model.workout_weeks(msg["weeks"])
+
+
 @command("workout/finish")
 def _workout_finish(hass, model, msg):
     return model.finish_workout()

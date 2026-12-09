@@ -198,6 +198,30 @@ function targetFor(last, sets, i) {
   const t = sug.targets[Math.min(n, sug.targets.length - 1)];
   return { ...prev, weight: t.weight ?? prev.weight, reps: t.reps ?? prev.reps, suggested: true };
 }
+/** Workouts per week as bars, with the weekly goal as a dashed line. Shared look with the
+    dashboard card (health-cards.js has a copy). data: workout/weeks result. */
+function weeklyBarsHtml(data) {
+  const weeks = data?.weeks || [];
+  if (!weeks.length) return "";
+  const target = data.target || 0;
+  const top = Math.max(target, ...weeks.map((w) => w.count), 1);
+  const max = Math.ceil(top * 1.2) || 1;
+  const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const cols = weeks.map((w) => {
+    const met = target && w.count >= target;
+    const cls = `wbar ${met ? "met" : ""} ${w.current ? "cur" : ""}`;
+    const tip = `${w.current ? "This week" : `Week of ${fmt(w.start)}`}: ${w.count} workout${w.count === 1 ? "" : "s"}`;
+    return `<div class="wcol" title="${tip}"><span class="wval">${w.count}</span><div class="${cls}" style="height:${(w.count / max) * 100}%"></div>
+      <span class="wlbl ${w.current ? "now" : ""}">${w.current ? "This wk" : fmt(w.start)}</span></div>`;
+  }).join("");
+  const line = target ? `<div class="wtarget" style="bottom:${(target / max) * 100}%"></div>` : "";
+  // The goal is named in a small key above the bars, so it never covers a bar's number.
+  const key = target ? `<div class="wkey"><i></i>Goal: ${Math.round(target * 10) / 10} a week</div>` : "";
+  // With a goal set, the bars and line say it all. Without one, point to where it's set.
+  const foot = target ? "" : `<div class="wfoot">Set a weekly goal in Profile → Body & goal to see a target line.</div>`;
+  return `${key}<div class="wbars"><div class="wplot">${line}${cols}</div></div>${foot}`;
+}
+
 const prCount = (w) => new Set((w.prs || []).map((p) => p.exercise_id)).size;
 function blankSet(type = "working", prev) {
   return { id: rid(), type, weight: prev?.weight ?? null, reps: prev?.reps ?? null, rpe: null,
@@ -210,7 +234,7 @@ class HealthAssistantPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._s = {
-      tab: ({ history: "workout" })[localStorage.getItem("ha-health-tab")] || localStorage.getItem("ha-health-tab") || "nutrition",
+      tab: ({ history: "workout" })[localStorage.getItem("ha-health-tab")] || localStorage.getItem("ha-health-tab") || "workout",
       profiles: [], profileId: null, overview: null, loading: true, error: null,
       historyMode: "templates", workouts: null, learn: null, lessons: null, lesson: null, workoutsTotal: 0, records: null,
       templates: null, exercises: [], active: null, last: {},
@@ -300,6 +324,7 @@ class HealthAssistantPanel extends HTMLElement {
     if (s.tab === "learn") [s.learn, s.lessons] = await Promise.all([this.ws("learn"), this.ws("lessons/list")]);
     if (s.tab === "workout" && !s.active) {
       s.program = await this.ws("program/next");
+      if (s.historyMode === "workouts") s.weeks = await this.ws("workout/weeks", { weeks: 6 });
       if (s.historyMode === "workouts" && !s.workouts) {
         const res = await this.ws("workout/list", { offset: 0, limit: 20 });
         s.workouts = res.items; s.workoutsTotal = res.total;
@@ -373,13 +398,30 @@ class HealthAssistantPanel extends HTMLElement {
       root.addEventListener("focusin", (e) => {
         // Grab the field now: the browser clears e.target once the event has finished.
         const field = e.target;
+        // Reps: empty the box on tap so a new number doesn't need deleting first. The old
+        // number stays visible as a hint and comes back if nothing is typed (see focusout).
+        if (field?.matches?.('input.cell[data-set="reps"]') && field.value !== "" && field.dataset.stash === undefined) {
+          field.dataset.stash = field.value; field.dataset.ph = field.placeholder;
+          field.placeholder = field.value; field.value = "";
+        }
         if (!this._narrow || !field?.matches?.("input,textarea")) return;
         setTimeout(() => {
           this._syncViewport();
           if (field.isConnected) field.scrollIntoView({ block: "center", behavior: "smooth" });
         }, 350);
       });
-      root.addEventListener("focusout", () => setTimeout(() => this._syncViewport(), 100));
+      root.addEventListener("focusout", (e) => {
+        const field = e.target;
+        if (field?.dataset?.stash !== undefined) {
+          const keep = field.value === "";
+          if (keep) field.value = field.dataset.stash;
+          field.placeholder = field.dataset.ph || "";
+          delete field.dataset.stash; delete field.dataset.ph;
+          // Typed then erased: put the old number back in the workout too.
+          if (keep) field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        }
+        setTimeout(() => this._syncViewport(), 100);
+      });
       root.addEventListener("pointerdown", () => this._unlockAudio());
       root.addEventListener("touchstart", (e) => this._dragStart(e), { passive: true });
       root.addEventListener("touchmove", (e) => this._dragMove(e), { passive: false });
@@ -433,6 +475,7 @@ class HealthAssistantPanel extends HTMLElement {
     content.innerHTML = `<div class="wrap ${wide ? "widewrap" : ""}">${this._view()}</div>`;
     content.scrollTop = scroll;
     this._hydrateCharts(content);
+    this._wireCarousels(content);
     this._renderSheet();
     this._renderRest();
   }
@@ -482,7 +525,7 @@ class HealthAssistantPanel extends HTMLElement {
   /* ============================================================ HISTORY */
   _viewHistory() {
     const s = this._s;
-    const head = "";
+    const head = s.workoutsTotal || s.weeks?.total ? this._workoutCarousel() : "";
     if (!s.workouts) return head + `<div class="empty">Loading…</div>`;
     if (!s.workouts.length) return head + `<div class="card empty">${icon("mdi:dumbbell", "bigicon")}<h2>No workouts yet</h2><p>Finished workouts show up here.</p></div>`;
     let month = "";
@@ -506,6 +549,35 @@ class HealthAssistantPanel extends HTMLElement {
     }).join("");
     const loadMore = s.workouts.length < s.workoutsTotal ? `<button class="btn ghost full" data-action="moreWorkouts">Load more</button>` : "";
     return head + items + loadMore;
+  }
+
+  /** Swipeable card: all-time total, then workouts per week against your goal. */
+  _workoutCarousel() {
+    const s = this._s, wk = s.weeks || {};
+    const total = wk.total ?? s.workoutsTotal ?? 0;
+    const slides = [
+      `<section class="cslide totalslide" aria-label="Total workouts">${icon("mdi:trophy-outline")}
+        <div class="totalbig">${r0(total)}</div><div class="muted">workout${total === 1 ? "" : "s"} all time</div></section>`,
+      `<section class="cslide" aria-label="Workouts per week"><h3>Workouts per week</h3>${weeklyBarsHtml(wk)}</section>`,
+    ];
+    const idx = s.carouselIdx || 0;
+    return `<div class="card carousel" data-carousel>
+      <div class="ctrack">${slides.join("")}</div>
+      <div class="cdots">${slides.map((_, i) => `<button class="${i === idx ? "on" : ""}" data-action="carouselGo" data-i="${i}" aria-label="Show card ${i + 1} of ${slides.length}"></button>`).join("")}</div></div>`;
+  }
+
+  /** Keep the carousel on the same card across redraws, and keep its dots in step. */
+  _wireCarousels(root) {
+    root?.querySelectorAll("[data-carousel] .ctrack").forEach((track) => {
+      const dots = track.parentElement.querySelectorAll(".cdots button");
+      track.scrollLeft = (this._s.carouselIdx || 0) * track.clientWidth;
+      track.addEventListener("scroll", () => {
+        const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+        if (i === this._s.carouselIdx) return;
+        this._s.carouselIdx = i;
+        dots.forEach((d, j) => d.classList.toggle("on", j === i));
+      }, { passive: true });
+    });
   }
 
   _bestSetText(ex) {
@@ -553,7 +625,7 @@ class HealthAssistantPanel extends HTMLElement {
         if (x.type === "working") n++;
         return `<tr><td>${this._setBadge(x.type, n)}</td><td>${this._setText(e.exercise_id, x)}</td><td class="muted right">${x.rpe ? `Effort ${x.rpe}` : ""}</td></tr>`;
       }).join("");
-      return `<div class="detailex"><b>${esc(this._exName(e.exercise_id))}</b><table class="settable">${rows}</table></div>`;
+      return `<div class="detailex"><b>${esc(this._exName(e.exercise_id))}</b>${e.notes ? `<div class="muted small exnote-view">${esc(e.notes)}</div>` : ""}<table class="settable">${rows}</table></div>`;
     }).join("");
     return `<h2>${esc(w.name)}</h2>
       <div class="muted">${fmtDate(w.started_at, { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${fmtTime(w.started_at)}</div>
@@ -786,6 +858,8 @@ class HealthAssistantPanel extends HTMLElement {
           <button class="iconbtn" data-action="exMenu" data-e="${ei}" aria-label="Exercise options">${icon("mdi:dots-horizontal")}</button>
         </div>
         <div class="exmeta">${ss}<span>${icon("mdi:timer-outline")} ${fmtRest(e.rest_s ?? 120)}</span>${this._progressNote(last)}</div>
+        ${e.notes || this._noteOpen?.has(e.id) ? `<textarea class="exnote" data-exnote="${ei}" rows="2" placeholder="Note for this exercise (seat height, grip, how it felt…)">${esc(e.notes || "")}</textarea>` : ""}
+        ${!e.notes && last?.note ? `<div class="lastnote">${icon("mdi:note-text-outline")} <span><b>${esc(fmtDate(last.note.date, { month: "short", day: "numeric" }))}:</b> ${esc(last.note.text)}</span></div>` : ""}
         <div class="sethead k-${kind}"><span>Set</span><span>Previous</span>${cols.map((h) => `<span>${h}</span>`).join("")}<span>${icon("mdi:check")}</span></div>
         ${rows}
         <button class="btn soft full" data-action="addSet" data-e="${ei}">${icon("mdi:plus")} Add set</button>
@@ -1317,7 +1391,10 @@ class HealthAssistantPanel extends HTMLElement {
         <label>Lifting days / week${lift.active ? `<input value="~${r0(lift.kcal_per_day)} kcal/day (tracked)" disabled>` : `<input data-p="lift" inputmode="numeric" value="${p.lifting_days}">`}</label>
       </div>
       ${stepsTracked || lift.active ? `<p class="muted small">Tracked values come from your phone's step counter and your logged workouts, and update automatically.</p>` : ""}
-      <label>Goal pace (${u.w}/week)<input data-p="rate" inputmode="decimal" value="${u.wOut(p.goal_rate_kg_week, 2)}"></label>
+      <div class="grid2">
+        <label>Goal pace (${u.w}/week)<input data-p="rate" inputmode="decimal" value="${u.wOut(p.goal_rate_kg_week, 2)}"></label>
+        <label>Workouts per week (goal)<input data-p="wpw" inputmode="decimal" value="${p.workouts_per_week ?? p.lifting_days ?? ""}"></label>
+      </div>
       <p class="muted small">Current weight and body fat come from your latest logged health stats.</p>
       <button class="btn primary full" data-action="saveProfile">Save</button></div>`;
   }
@@ -1609,6 +1686,12 @@ class HealthAssistantPanel extends HTMLElement {
     const s = this._s, ex = s.active.exercises[ei];
     const name = this._exName(ex.exercise_id);
     this._actionSheet(name, [
+      { label: ex.notes ? "Edit note" : "Add note", icon: "mdi:note-edit-outline", run: () => {
+        (this._noteOpen ||= new Set()).add(ex.id);
+        this._render();
+        const box = this.shadowRoot.querySelector(`textarea[data-exnote="${ei}"]`);
+        box?.focus(); box?.setSelectionRange(box.value.length, box.value.length);
+      } },
       { label: "Add warm-up set", icon: "mdi:fire", run: () => {
         const at = ex.sets.findIndex((x) => x.type !== "warmup");
         ex.sets.splice(at === -1 ? ex.sets.length : at, 0, blankSet("warmup"));
@@ -1820,7 +1903,7 @@ class HealthAssistantPanel extends HTMLElement {
           await this._refreshOverview();
           s.tab = "workout"; s.historyMode = "workouts"; localStorage.setItem("ha-health-tab", "workout");
           await this._loadTab(); this._render();
-          this._openSheet({ kind: "html", html: this._sheetWorkout(w) });
+          this._openSheet({ kind: "html", html: (w.number ? `<div class="congrats">${icon("mdi:party-popper")}<div><b>Congratulations!</b> That was workout ${r0(w.number)}!</div></div>` : "") + this._sheetWorkout(w) });
           const kc = w.summary?.kcal_active != null ? ` · ${r0(w.summary.kcal_active)} kcal` : "";
           this._toast(prCount(w) ? `Workout saved${kc}. ${prCount(w)} new PR${prCount(w) > 1 ? "s" : ""} 🏆` : `Workout saved${kc}`);
           break;
@@ -1870,6 +1953,11 @@ class HealthAssistantPanel extends HTMLElement {
         /* templates */
         case "newTemplate": this._openSheet({ kind: "template", tpl: { name: "", exercises: [] } }); break;
         case "progressInfo": this._toast(d.why); break;
+        case "carouselGo": {
+          const track = el.closest("[data-carousel]")?.querySelector(".ctrack");
+          track?.scrollTo({ left: +d.i * track.clientWidth, behavior: reducedMotion() ? "auto" : "smooth" });
+          break;
+        }
         case "tplMenu": {
           const t = s.templates.find((x) => x.id === d.id);
           if (!t) break;
@@ -2181,6 +2269,7 @@ class HealthAssistantPanel extends HTMLElement {
             name: get("name"), units: get("units"), sex: get("sex"), age: num(get("age")),
             target_weight_kg: nu.wIn(get("target")), daily_steps: num(get("steps")), lifting_days: num(get("lift")),
             goal_rate_kg_week: nu.wIn(get("rate")),
+            workouts_per_week: get("wpw") === "" ? null : Math.max(0, Math.min(14, num(get("wpw")) ?? 0)),
           };
           const curH = s.overview.latest.height?.value ?? s.overview.profile.height_cm;
           const h = nu.imp ? ((num(get("ft")) || 0) * 12 + (num(get("in")) || 0)) * 2.54 : num(get("cm"));
@@ -2238,6 +2327,9 @@ class HealthAssistantPanel extends HTMLElement {
       else if (d.set === "minutes") x.duration_s = v === "" ? null : Math.round(Number(v) * 60);
       else if (d.set === "distance") x.distance_m = u.dIn(v);
       this._queueWorkoutSave();
+    } else if (d.exnote !== undefined && s.active) {
+      const ex = s.active.exercises[+d.exnote];
+      if (ex) { ex.notes = t.value; this._queueWorkoutSave(); }
     } else if (d.wfield && s.active) {
       s.active[d.wfield] = t.value; this._queueWorkoutSave();
     } else if (d.input === "foodSearch") {
@@ -2582,6 +2674,37 @@ details.how > p { margin:6px 0 0; }
 .check.on { background:var(--hp-good); color:#fff; }
 .check .rpe { position:absolute; top:-6px; right:-6px; background:var(--hp-card); color:var(--hp-text); border:1px solid var(--hp-line); border-radius:8px; font-size:.65rem; font-weight:700; padding:0 4px; line-height:14px; }
 .wnotes { margin-top:12px; min-height:70px; }
+.exnote { width:100%; margin:0 0 10px; min-height:44px; font-size:.9rem; resize:vertical; }
+.lastnote { display:flex; gap:6px; align-items:flex-start; font-size:.8rem; color:var(--hp-muted); background:var(--hp-fill); border-radius:10px; padding:7px 10px; margin:0 0 10px; }
+.lastnote ha-icon { --mdc-icon-size:16px; flex:0 0 auto; margin-top:1px; }
+.exnote-view { margin:2px 0 4px; font-style:italic; }
+.carousel { padding:0; overflow:hidden; }
+.ctrack { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.ctrack::-webkit-scrollbar { display:none; }
+/* Slides share the tallest slide's height (flex stretch), so the card never jumps on swipe. */
+.cslide { flex:0 0 100%; scroll-snap-align:start; scroll-snap-stop:always; padding:14px 14px 4px; box-sizing:border-box; }
+.cslide h3 { margin:0 0 4px; }
+.totalslide { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:2px; }
+.totalslide > ha-icon { --mdc-icon-size:34px; color:#ff9500; margin-bottom:4px; }
+.totalbig { font-size:2.6rem; font-weight:700; line-height:1.05; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.cdots { display:flex; justify-content:center; gap:4px; padding:2px 0 8px; }
+.cdots button { width:20px; height:16px; display:flex; align-items:center; justify-content:center; padding:0; }
+.cdots button::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--hp-line); transition:background .2s, transform .2s; }
+.cdots button.on::before { background:var(--hp-text); transform:scale(1.1); }
+.wbars { padding:8px 0 22px; }
+.wkey { display:flex; align-items:center; justify-content:flex-end; gap:6px; font-size:.72rem; font-weight:600; color:#248a3d; margin-top:-20px; min-height:16px; }
+.wkey i { width:16px; border-top:1.5px dashed #34c759; }
+.wplot { position:relative; display:flex; align-items:flex-end; gap:10px; height:104px; }
+.wcol { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
+.wval { font-size:.72rem; font-weight:600; color:var(--hp-muted); margin-bottom:3px; font-variant-numeric:tabular-nums; }
+.wbar { width:100%; max-width:34px; min-height:3px; border-radius:6px 6px 3px 3px; background:color-mix(in srgb, var(--hp-accent) 45%, transparent); }
+.wbar.met { background:#34c759; }
+.wbar.cur:not(.met) { background:color-mix(in srgb, var(--hp-accent) 20%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--hp-accent) 60%, transparent); }
+.wlbl { position:absolute; bottom:-19px; font-size:.68rem; color:var(--hp-muted); white-space:nowrap; } .wlbl.now { color:var(--hp-text); font-weight:600; }
+.wtarget { position:absolute; left:0; right:0; border-top:1.5px dashed #34c759; z-index:1; pointer-events:none; }
+.wfoot { font-size:.78rem; color:var(--hp-muted); text-align:center; margin-top:4px; }
+.congrats { display:flex; align-items:center; gap:12px; background:color-mix(in srgb, #34c759 14%, transparent); border-radius:14px; padding:12px 14px; margin:4px 0 14px; padding-right:44px; }
+.congrats ha-icon { --mdc-icon-size:26px; color:#248a3d; flex:0 0 auto; }
 .restbar { display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--hp-card); border-top:.5px solid var(--hp-line); }
 .restleft { flex:1 1 auto; min-width:0; text-align:left; }
 .resttime { display:flex; align-items:center; gap:6px; color:var(--hp-accent); }
