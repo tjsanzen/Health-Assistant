@@ -1,35 +1,64 @@
-# <img src="custom_components/health_assistant/brand/icon.png" alt="Logo" height="64" style="vertical-align: middle;"> Health Assistant v.1.4.0
+<div align="center">
+  <img src="custom_components/health_assistant/brand/icon.png" alt="Health Assistant Logo" width="80" height="80">
+  <h1>Health Assistant v1.4.5</h1>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.2+-41BDF5.svg)](https://www.home-assistant.io/)
-[![English](https://img.shields.io/badge/lang-English-blue.svg)](#localization)
-![AI Assisted: Claude](https://img.shields.io/badge/Claude-AI_Assisted-orange?logo=claude)
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+    <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2025.2+-41BDF5.svg" alt="Home Assistant"></a>
+    <a href="#localization"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
+    <img src="https://img.shields.io/badge/Claude-AI_Assisted-orange?logo=claude" alt="AI Assisted: Claude">
+  </p>
 
-Workout, Nutrition, and Health Datapoint logging inside of Home Assistant. Track workouts, personal records, count calories, and meet your goals without compromising your data. 
+  <p><strong>Workout, Nutrition, and Health Datapoint logging inside Home Assistant.</strong><br>
+  Track workouts, personal records, count calories, and meet your goals without compromising your data.</p>
+</div>
 
-> **IMPORTANT NOTICE**
-> 
-> ⚠️ **This integration is _<ins>NOT</ins>_ able to run offline in the companion app.**
-> Health Assistant requires a connection to your Home Assistant server to run in the companion app. While most gyms have free wifi for members, please keep this in mind when using. This integration has been developed for web and the iOS companion app.
+> [!WARNING]
+> **This integration is _NOT_ able to run offline in the companion app.**  
+> Health Assistant requires an active connection to your Home Assistant server to run in the companion app. While most gyms offer free Wi-Fi, please keep this in mind when logging sessions. This integration is built for web browsers and the iOS Companion App.
 
-## Screenshots:
+---
 
-<img src="images/nutrition_desktop.png" alt="Nutrition Page" style="vertical-align: middle;">
+## Screenshots
 
-------
+### Desktop View
+<p align="center">
+  <img src="images/nutrition_desktop.png" alt="Health Assistant Desktop Nutrition Page" width="850">
+</p>
 
-<img src="images/live_activity_mobile.jpeg" alt="Nutrition Page"  style="vertical-align: left; max-width: 30%;"> <img src="images/workout_mobile.jpeg" alt="Nutrition Page"  style="vertical-align: center;  max-width: 30%;"> <img src="images/learn_mobile.jpg" alt="Learn Page"  style="vertical-align: right;  max-width: 30%;">
+### Mobile & Live Activity Views
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="images/live_activity_mobile.jpeg" alt="iOS Live Activity Rest Timer" width="260"><br>
+      <sub><b>iOS Live Activity</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="images/workout_mobile.jpeg" alt="Mobile Workout Logger" width="260"><br>
+      <sub><b>Workout Tracking</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="images/learn_mobile.jpg" alt="Mobile Learn Tab" width="260"><br>
+      <sub><b>Learn & Insights</b></sub>
+    </td>
+  </tr>
+</table>
 
+---
 
 ## Installation
 
 [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tjsanzen&repository=health-assistant&category=integration)
 
-> **CREATOR RECOMMENDATION:**
-> 
-> By default, there are two different calculations for BMR built in, one with body fat percentage and one without. If you have access to a DEXA scan or similar method to find your exact body fat percentage, I highly recommend it. If you live in one of the cities below, I recommend BodySpec, it is really affordable. Please use my referral link if you're willing to! [BodySpec Sign-Up](https://www.bodyspec.com/r/wZJdna)
-> <img src="images/cities.png" alt="BodySpec Cities" height="240" style="vertical-align: middle;"> 
+> [!TIP]
+> **Creator Recommendation: Accurate Body Fat Tracking**  
+> Two BMR formulas are built in—one using body fat percentage and one without. If you have access to a DEXA scan or similar method to find your exact body fat percentage, I highly recommend it. If you live in one of the cities below, check out BodySpec for affordable scans ([BodySpec Referral Link](https://www.bodyspec.com/r/wZJdna)):
+>
+> <p align="center">
+>   <img src="images/cities.png" alt="BodySpec Cities" width="500">
+> </p>
 
+---
 
 ## What's in Health Assistant v1.4.0
 
