@@ -916,12 +916,13 @@ function muscleMapHtml(svg, data) {
 const MUSCLE_CSS = `
   .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   .musclemap { display:block; width:100%; height:auto; max-height:320px; margin-top:6px; }
+  .musclemap, .mkey { --m-hot:#ff9500; }
   .musclemap [data-part="body"] { fill:color-mix(in srgb, var(--primary-text-color, #000) 9%, var(--ha-card-background, var(--card-background-color, #fff))); }
   .musclemap [data-muscle], .mkey i { fill:color-mix(in srgb, var(--primary-text-color, #000) 17%, var(--ha-card-background, var(--card-background-color, #fff))); }
-  .musclemap [data-level="1"], .mkey i[data-level="1"] { fill:color-mix(in srgb, var(--hc-accent) 30%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--hc-accent) 30%, var(--ha-card-background, var(--card-background-color, #fff))); }
-  .musclemap [data-level="2"], .mkey i[data-level="2"] { fill:color-mix(in srgb, var(--hc-accent) 55%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--hc-accent) 55%, var(--ha-card-background, var(--card-background-color, #fff))); }
-  .musclemap [data-level="3"], .mkey i[data-level="3"] { fill:color-mix(in srgb, var(--hc-accent) 78%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--hc-accent) 78%, var(--ha-card-background, var(--card-background-color, #fff))); }
-  .musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--hc-accent); background:var(--hc-accent); }
+  .musclemap [data-level="1"], .mkey i[data-level="1"] { fill:color-mix(in srgb, var(--m-hot) 30%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--m-hot) 30%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-level="2"], .mkey i[data-level="2"] { fill:color-mix(in srgb, var(--m-hot) 55%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--m-hot) 55%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-level="3"], .mkey i[data-level="3"] { fill:color-mix(in srgb, var(--m-hot) 78%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--m-hot) 78%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--m-hot); background:var(--m-hot); }
   .mkey { display:flex; align-items:center; gap:3px; font-size:.7rem; color:var(--hc-muted); }
   .mkey i { width:12px; height:8px; border-radius:2px; } .mkey span { margin:0 3px; }
 `;

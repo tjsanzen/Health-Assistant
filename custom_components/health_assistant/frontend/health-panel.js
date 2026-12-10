@@ -2966,13 +2966,14 @@ details.how > p { margin:6px 0 0; }
 .weekslide, .muscleslide { display:flex; flex-direction:column; }
 .weekslide .wbars { flex:1; display:flex; } .weekslide .wplot { flex:1; height:auto; min-height:104px; }
 .musclemap { display:block; width:100%; height:240px; margin:4px auto 0; }
+.musclemap, .mkey { --m-hot:#ff9500; } /* worked muscles: system orange */
 .musclemap [data-part="body"] { fill:color-mix(in srgb, var(--hp-text) 9%, var(--hp-card)); }
 .musclemap [data-muscle], .mkey i { fill:color-mix(in srgb, var(--hp-text) 17%, var(--hp-card)); transition:fill .3s ease; }
 .musclemap [data-muscle] { cursor:pointer; }
-.musclemap [data-level="1"], .mkey i[data-level="1"] { fill:color-mix(in srgb, var(--hp-accent) 30%, var(--hp-card)); background:color-mix(in srgb, var(--hp-accent) 30%, var(--hp-card)); }
-.musclemap [data-level="2"], .mkey i[data-level="2"] { fill:color-mix(in srgb, var(--hp-accent) 55%, var(--hp-card)); background:color-mix(in srgb, var(--hp-accent) 55%, var(--hp-card)); }
-.musclemap [data-level="3"], .mkey i[data-level="3"] { fill:color-mix(in srgb, var(--hp-accent) 78%, var(--hp-card)); background:color-mix(in srgb, var(--hp-accent) 78%, var(--hp-card)); }
-.musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--hp-accent); background:var(--hp-accent); }
+.musclemap [data-level="1"], .mkey i[data-level="1"] { fill:color-mix(in srgb, var(--m-hot) 30%, var(--hp-card)); background:color-mix(in srgb, var(--m-hot) 30%, var(--hp-card)); }
+.musclemap [data-level="2"], .mkey i[data-level="2"] { fill:color-mix(in srgb, var(--m-hot) 55%, var(--hp-card)); background:color-mix(in srgb, var(--m-hot) 55%, var(--hp-card)); }
+.musclemap [data-level="3"], .mkey i[data-level="3"] { fill:color-mix(in srgb, var(--m-hot) 78%, var(--hp-card)); background:color-mix(in srgb, var(--m-hot) 78%, var(--hp-card)); }
+.musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--m-hot); background:var(--m-hot); }
 .musclemap .sel { stroke:var(--hp-text); stroke-width:1.5; }
 .mkey { display:flex; align-items:center; gap:3px; font-size:.68rem; color:var(--hp-muted); }
 .mkey i { width:12px; height:8px; border-radius:2px; } .mkey span { margin:0 3px; }
