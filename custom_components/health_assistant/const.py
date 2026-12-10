@@ -52,9 +52,9 @@ KCAL_PER_KG_FAT = 7700
 # ---- Domain enums ----------------------------------------------------------
 MEALS = ["breakfast", "lunch", "dinner", "snack"]
 
-SET_TYPES = ["working", "warmup", "failure", "drop"]
+SET_TYPES = ["working", "warmup", "failure", "drop", "negative"]
 
-EXERCISE_KINDS = ["weight_reps", "bodyweight_reps", "duration", "distance"]
+EXERCISE_KINDS = ["weight_reps", "bodyweight_reps", "assisted_reps", "duration", "cardio"]  # see exercise_schema.py
 
 # Health stat types: key -> (unit stored, fields)
 VITAL_TYPES: dict[str, dict] = {

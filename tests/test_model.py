@@ -17,13 +17,16 @@ PKG_DIR = os.path.join(ROOT, "custom_components", "health_assistant")
 pkg = types.ModuleType("ha_pkg")
 pkg.__path__ = [PKG_DIR]
 sys.modules["ha_pkg"] = pkg
-for mod in ("const", "calculations", "library", "model", "strong_import", "programs"):
+for mod in ("const", "calculations", "exercise_schema", "library", "model", "strong_import", "programs"):
     spec = importlib.util.spec_from_file_location(f"ha_pkg.{mod}", os.path.join(PKG_DIR, f"{mod}.py"))
     m = importlib.util.module_from_spec(spec)
     sys.modules[f"ha_pkg.{mod}"] = m
     spec.loader.exec_module(m)
 
 calc = sys.modules["ha_pkg.calculations"]
+# Tests run against a fixed copy of the exercise library, so editing the real
+# data/exercises/exercises.json (renaming ids, re-tagging) doesn't break them.
+FIXTURE_LIB = os.path.join(ROOT, "tests", "fixtures", "exercises.json")
 model_mod = sys.modules["ha_pkg.model"]
 library_mod = sys.modules["ha_pkg.library"]
 
@@ -36,6 +39,10 @@ class Clock:
         return self.t
 
 
+def fixture_lib():
+    return library_mod.ExerciseLibrary(FIXTURE_LIB, os.path.join(PKG_DIR, "data", "demos"))
+
+
 def make():
     clock = Clock()
     data = model_mod.empty_data({
@@ -46,7 +53,7 @@ def make():
     saves = []
     events = []
     m = model_mod.HealthModel(data, lambda: saves.append(1), clock,
-                              library=library_mod.ExerciseLibrary().all,
+                              library=fixture_lib().all,
                               emit=lambda ev, p: events.append(ev))
     m.events = events
     m.add_vital("weight", {"value": 80})
@@ -158,9 +165,12 @@ def test_library_loads_json_and_demo(tmp_path=None):
 
 
 def test_bundled_library():
-    lib = library_mod.ExerciseLibrary()
-    ids = {e["id"] for e in lib.all()}
-    assert {"bench_press", "lateral_raise", "lateral_raise_cable"} <= ids
+    """The real exercises.json: it loads, ids are unique-looking, and every tag is known."""
+    lib = library_mod.ExerciseLibrary().all()
+    assert len(lib) > 20
+    for e in lib:
+        assert e["id"] == e["id"].lower() and " " not in e["id"], e["id"]
+        assert set(e["muscles"]) <= set(schema_mod.MUSCLES), e["id"]
 
 
 def test_manual_targets():
@@ -520,7 +530,7 @@ def test_program_cycles_templates():
 def test_builtin_programs():
     import json, shutil, tempfile
     programs_mod = sys.modules["ha_pkg.programs"]
-    lib = library_mod.ExerciseLibrary().all
+    lib = fixture_lib().all
     d = tempfile.mkdtemp()
     try:
         shutil.copy(os.path.join(PKG_DIR, "data", "programs", "_example_program.json"), d)
@@ -622,3 +632,224 @@ def test_workout_weeks():
     assert d["total"] == 7 and d["target"] == 3 and d["first"].startswith("2026-10-01")
     m.update_profile({"workouts_per_week": 4})
     assert m.workout_weeks(2)["target"] == 4 and len(m.workout_weeks(2)["weeks"]) == 2
+
+
+schema_mod = sys.modules["ha_pkg.exercise_schema"]
+
+
+def _do(m, clock, ex_id, sets, days=0):
+    clock.t += timedelta(days=days, hours=1)
+    w = m.start_workout(name="T")
+    w["exercises"].append({"id": "e", "exercise_id": ex_id, "notes": "", "sets": [
+        {"id": str(i), "completed": True, **s} for i, s in enumerate(sets)]})
+    m.update_active_workout(w)
+    clock.t += timedelta(minutes=30)
+    return m.finish_workout()
+
+
+def test_muscle_tags_and_library():
+    tags, unknown = schema_mod.parse_muscles("Bicep; glutes ;front-delts; wings")
+    assert tags == ["biceps", "glutes", "front_delts"] and unknown == ["wings"]
+    assert schema_mod.parse_muscles(["Shoulders"])[0] == ["front_delts", "side_delts", "rear_delts"]
+    assert schema_mod.parse_muscles("Upper Chest; LOWER chest; upper_chest")[0] == ["upper_chest", "lower_chest"]
+    assert schema_mod.parse_muscles("Chest")[0] == ["upper_chest", "lower_chest"]
+    lib = fixture_lib().all()
+    by = {e["id"]: e for e in lib}
+    # Every built-in strength exercise is tagged, and only with known muscles.
+    for e in lib:
+        assert set(e["muscles"]) <= set(schema_mod.MUSCLES)
+        if e["kind"] in schema_mod.STRENGTH_KINDS:
+            assert e["muscles"], e["id"]
+    assert by["lateral_raise_cable"]["muscles"] == ["side_delts", "traps"]
+    assert by["assisted_pull_up"]["kind"] == "assisted_reps"
+    assert by["rowing_machine"]["kind"] == "cardio" and by["rowing_machine"]["measure"] == "m"
+    assert by["treadmill"]["measure"] == "auto"
+
+
+def test_custom_exercise_migration():
+    clock = Clock()
+    data = model_mod.empty_data({"name": "Old", "units": "imperial"})
+    data["custom_exercises"] = [
+        {"id": "custom_a", "name": "Cable Fly", "muscle": "Chest", "equipment": "Cable", "kind": "weight_reps", "tier": 4, "custom": True},
+        {"id": "custom_b", "name": "Sissy Squat", "muscle": "Legs", "equipment": "Other", "kind": "bodyweight_reps", "custom": True},
+        {"id": "custom_c", "name": "Bench Press (Barbell)", "muscle": "Other", "equipment": "Other", "kind": "weight_reps", "custom": True},
+        {"id": "custom_d", "name": "Assisted Chin-up", "muscle": "Back", "equipment": "Machine", "kind": "weight_reps", "custom": True},
+        {"id": "custom_e", "name": "Ruck", "muscle": "Cardio", "equipment": "None", "kind": "distance", "custom": True},
+    ]
+    saves = []
+    m = model_mod.HealthModel(data, lambda: saves.append(1), clock, library=fixture_lib().all)
+    ex = {e["id"]: e for e in m.data["custom_exercises"]}
+    assert m.data["schema"] == model_mod.DATA_SCHEMA and saves  # migrated and saved
+    assert ex["custom_a"]["muscles"] == ["upper_chest", "lower_chest"] and not ex["custom_a"]["needs_review"]
+    assert ex["custom_b"]["muscles"] == ["quads", "hamstrings", "glutes", "calves"] and ex["custom_b"]["needs_review"]  # broad guess
+    assert ex["custom_c"]["muscles"] == [] and ex["custom_c"]["needs_review"]
+    assert ex["custom_d"]["kind"] == "assisted_reps"
+    assert ex["custom_e"]["kind"] == "cardio" and ex["custom_e"]["measure"] == "auto" and not ex["custom_e"]["needs_review"]
+    # Running again changes nothing.
+    again = model_mod.HealthModel(m.data, lambda: None, clock, library=fixture_lib().all)
+    assert again.data["custom_exercises"] == m.data["custom_exercises"]
+    # Fixing one through the panel clears the flag.
+    m.update_exercise("custom_c", {"muscles": "chest; triceps"})
+    assert ex["custom_c"]["muscles"] == ["upper_chest", "lower_chest", "triceps"] and not ex["custom_c"]["needs_review"]
+    assert ex["custom_c"]["muscle"] == "Chest"
+
+
+def test_exercise_validation_and_units():
+    m, clock, _ = make()
+    # Made in a hurry mid-workout: no muscles yet is fine, but it's flagged to finish later,
+    # and an edit can't leave a strength exercise without muscles.
+    quick = m.add_exercise({"name": "Machine Row", "kind": "weight_reps", "equipment": "Machine"})
+    assert quick["needs_review"] and quick["muscles"] == []
+    try:
+        m.update_exercise(quick["id"], {"name": "Machine Row 2"})
+        assert False
+    except model_mod.ValidationError:
+        pass
+    assert not m.update_exercise(quick["id"], {"muscles": ["upper_back", "lats"]})["needs_review"]
+    for bad in ({"name": "X", "muscles": "wings"}, {"name": "", "muscles": "chest"},
+                {"name": "X", "kind": "cardio", "measure": "furlongs"}):
+        try:
+            m.add_exercise(bad)
+            assert False, bad
+        except model_mod.ValidationError:
+            pass
+    stairs = m.add_exercise({"name": "Stepmill", "kind": "cardio", "measure": "floors", "muscles": "glutes; quads"})
+    assert stairs["muscle"] == "Cardio" and stairs["measure"] == "floors"
+    # Built-in exercises: only the unit can change, and it's kept as your preference.
+    m.update_exercise("rowing_machine", {"measure": "yd"})
+    assert m.exercise("rowing_machine")["measure"] == "yd"
+    for bad in ({"name": "Rower"}, {"measure": "parsecs"}):
+        try:
+            m.update_exercise("rowing_machine", bad)
+            assert False
+        except model_mod.ValidationError:
+            pass
+    try:
+        m.update_exercise("bench_press", {"measure": "m"})
+        assert False
+    except model_mod.ValidationError:
+        pass
+
+
+def test_negatives_assisted_and_cardio_counts():
+    m, clock, _ = make()                                   # body weight 80 kg
+    # Negatives count as sets and volume, but never as weight records.
+    _do(m, clock, "pull_up", [{"type": "working", "weight": 0, "reps": 8}])
+    d = _do(m, clock, "pull_up", [{"type": "negative", "weight": 20, "reps": 5}], days=1)
+    assert d["summary"]["sets"] == 1 and d["summary"]["volume_kg"] == 500   # (80 + 20) × 5
+    assert d["prs"] == []
+    rec = next(r for r in m.records() if r["exercise"]["id"] == "pull_up")
+    assert rec["max_weight"] is None and rec["max_reps"]["value"] == 8
+
+    # Assisted: less help is better, and the work is body weight minus the help.
+    a1 = _do(m, clock, "assisted_pull_up", [{"type": "working", "weight": 30, "reps": 8}], days=1)
+    assert a1["summary"]["volume_kg"] == 400                                # (80 - 30) × 8
+    a2 = _do(m, clock, "assisted_pull_up", [{"type": "working", "weight": 25, "reps": 8}], days=2)
+    kinds = {p["kind"]: p["value"] for p in a2["prs"]}
+    assert kinds.get("min_assist") == 25 and "max_weight" not in kinds and "max_e1rm" in kinds
+    a3 = _do(m, clock, "assisted_pull_up", [{"type": "working", "weight": 0, "reps": 3}], days=2)
+    assert {"kind": "min_assist", "value": 0, "exercise_id": "assisted_pull_up"} in a3["prs"]
+    assert m.progression("assisted_pull_up", [{"type": "working", "weight": 30, "reps": 8, "rpe": 6},
+                                               {"type": "working", "weight": 30, "reps": 8, "rpe": 6}])["mode"] == "assist"
+
+    # Cardio counts (floors) are tracked as records too.
+    _do(m, clock, "stair_climber", [{"type": "working", "count": 80, "duration_s": 900}], days=1)
+    s2 = _do(m, clock, "stair_climber", [{"type": "working", "count": 95, "duration_s": 900}], days=1)
+    assert any(p["kind"] == "max_count" and p["value"] == 95 for p in s2["prs"])
+    assert m.exercise_progress("stair_climber")["points"][-1]["count"] == 95
+
+
+def test_muscles_worked():
+    m, clock, _ = make()
+    clock.t = datetime(2026, 12, 9, 12)                    # Wednesday; week starts Mon Dec 7
+    m.data["workouts"].append({"id": "old", "name": "x", "started_at": "2026-12-05T18:00:00", "exercises": [
+        {"exercise_id": "bench_press", "sets": [{"type": "working"}] * 5}]})
+    m.data["workouts"].append({"id": "new", "name": "x", "started_at": "2026-12-08T18:00:00", "exercises": [
+        {"exercise_id": "bench_press", "sets": [{"type": "warmup"}, *[{"type": "working"}] * 4]},
+        {"exercise_id": "tricep_pushdown", "sets": [{"type": "working"}, {"type": "drop"}, {"type": "negative"}]}]})
+    w = m.start_workout(name="Now")
+    w["exercises"].append({"id": "a", "exercise_id": "leg_extension", "sets": [
+        {"id": "1", "type": "working", "completed": True}, {"id": "2", "type": "working", "completed": False}]})
+    m.update_active_workout(w)
+    d = {x["id"]: x for x in m.muscles_worked()["muscles"]}
+    assert d["upper_chest"]["sets"] == 4 and d["upper_chest"]["level"] == 2   # last week's 5 sets don't count
+    assert d["triceps"]["sets"] == 7 and d["triceps"]["level"] == 3        # 4 bench + 3 pushdown
+    assert d["triceps"]["exercises"][0] == {"name": m.exercise("bench_press")["name"], "sets": 4}
+    assert d["quads"]["sets"] == 1 and d["quads"]["level"] == 1           # in-progress workout, ticked sets only
+    assert d["calves"]["level"] == 0
+    assert m.muscles_worked(days=7)["muscles"][0]["sets"] == 9             # upper chest over the last 7 days
+
+
+def test_merge_and_delete_custom_exercises():
+    m, clock, _ = make()
+    dup = m.add_exercise({"name": "Bench Press (Barbell)", "muscles": "chest"})
+    junk = m.add_exercise({"name": "Oops", "muscles": "abs"})
+    _do(m, clock, dup["id"], [{"type": "working", "weight": 80, "reps": 5}])
+    mixed = _do(m, clock, junk["id"], [{"type": "working", "weight": 10, "reps": 10}], days=1)
+    # add a second exercise to the "mixed" workout so deleting junk leaves it standing
+    w = next(x for x in m.data["workouts"] if x["id"] == mixed["id"])
+    w["exercises"].append({"id": "z", "exercise_id": "squat", "sets": [{"type": "working", "weight": 100, "reps": 5, "completed": True}]})
+    _do(m, clock, junk["id"], [{"type": "working", "weight": 10, "reps": 10}], days=1)
+    m.save_template({"name": "T", "exercises": [{"exercise_id": dup["id"], "sets": [{"reps": 5}]}, {"exercise_id": junk["id"], "sets": [{"reps": 5}]}]})
+    use = m.exercise_usage()
+    assert use[dup["id"]] == {"workouts": 1, "templates": 1} and use[junk["id"]] == {"workouts": 2, "templates": 1}
+
+    res = m.merge_exercise(dup["id"], "bench_press")
+    assert res == {"workouts": 1, "templates": 1, "into": "bench_press"}
+    assert m.exercise(dup["id"]) is None and m.last_performance("bench_press")[0]["weight"] == 80
+    assert m.data["templates"][0]["exercises"][0]["exercise_id"] == "bench_press"
+
+    n = len(m.data["workouts"])
+    res = m.delete_exercise(junk["id"])
+    assert res == {"workouts": 2, "workouts_removed": 1} and len(m.data["workouts"]) == n - 1
+    assert [e["exercise_id"] for e in w["exercises"]] == ["squat"] and w["summary"]["volume_kg"] == 500
+    assert [e["exercise_id"] for e in m.data["templates"][0]["exercises"]] == ["bench_press"]
+    for bad in (lambda: m.merge_exercise("bench_press", "squat"), lambda: m.delete_exercise("squat")):
+        try:
+            bad()
+            assert False
+        except model_mod.ValidationError:
+            pass
+
+
+def test_renamed_library_exercise_becomes_custom():
+    lib = [e for e in fixture_lib().all() if e["id"] != "bench_press"]   # "renamed"
+    state = {"lib": lib}
+    clock = Clock()
+    data = model_mod.empty_data({"name": "T", "units": "imperial"})
+    data["workouts"] = [
+        {"id": "w1", "name": "x", "started_at": "2026-12-01T18:00:00", "exercises": [
+            {"exercise_id": "bench_press", "sets": [{"type": "working", "weight": 80, "reps": 5}]},
+            {"exercise_id": "old_rower", "sets": [{"type": "working", "distance_m": 2000, "duration_s": 480}]}]}]
+    data["templates"] = [{"id": "t", "name": "T", "exercises": [{"exercise_id": "bench_press", "sets": []}]}]
+    saves = []
+    m = model_mod.HealthModel(data, lambda: saves.append(1), clock, library=lambda: state["lib"])
+    ex = m.exercise("bench_press")
+    assert ex["custom"] and ex["orphaned"] and ex["needs_review"] and ex["name"] == "Bench Press"
+    assert ex["kind"] == "weight_reps" and m.exercise("old_rower")["kind"] == "cardio"
+    assert sum(1 for e in m.data["custom_exercises"] if e["id"] == "bench_press") == 1
+    m.exercises()                                           # same library: nothing new
+    assert len(m.data["custom_exercises"]) == 2
+    # Merge the stand-in into the new id: history joins up.
+    m.merge_exercise("bench_press", "barbell_row")
+    assert m.data["workouts"][0]["exercises"][0]["exercise_id"] == "barbell_row"
+    # An id that comes back to the library drops its stand-in.
+    state["lib"] = lib + [{"id": "old_rower", "name": "Rower", "kind": "cardio", "muscles": []}]
+    m.exercises()
+    assert m.exercise("old_rower")["name"] == "Rower" and not any(e["id"] == "old_rower" for e in m.data["custom_exercises"])
+    # An unreadable (empty) library never orphans anything.
+    state["lib"] = []
+    m.exercises()
+    assert m.data["custom_exercises"] == []
+
+
+def test_chest_split_migration():
+    """Data saved with the old single "chest" tag moves to upper + lower chest."""
+    clock = Clock()
+    data = model_mod.empty_data({"name": "T", "units": "imperial"})
+    data["schema"] = 2
+    data["custom_exercises"] = [{"id": "custom_a", "name": "Fly", "muscle": "Chest", "muscles": ["chest", "front_delts"],
+                                 "kind": "weight_reps", "custom": True}]
+    m = model_mod.HealthModel(data, lambda: None, clock, library=fixture_lib().all)
+    assert m.data["custom_exercises"][0]["muscles"] == ["upper_chest", "lower_chest", "front_delts"]
+    assert m.data["schema"] == model_mod.DATA_SCHEMA

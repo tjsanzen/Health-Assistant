@@ -269,7 +269,7 @@ TAIL_IDLE_CAP_S = 10 * 60         # after the last set, if Finish was pressed la
 def rpe_multiplier(rpe: float | None, set_type: str = "working") -> float:
     """Effort scaling. Without an RPE, the set type stands in."""
     if rpe in (None, ""):
-        return {"warmup": 0.85, "failure": 1.20, "drop": 1.10}.get(set_type, 1.0)
+        return {"warmup": 0.85, "failure": 1.20, "drop": 1.10, "negative": 0.90}.get(set_type, 1.0)
     rpe = float(rpe)
     if rpe < 6:
         return 0.85
@@ -291,7 +291,7 @@ def exercise_base_met(ex: dict | None) -> float:
 
 
 def set_active_seconds(s: dict, kind: str) -> float:
-    if kind in ("duration", "distance") and s.get("duration_s"):
+    if kind in ("duration", "distance", "cardio") and s.get("duration_s"):
         return float(s["duration_s"])
     reps = s.get("reps")
     if reps:

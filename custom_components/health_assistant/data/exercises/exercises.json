@@ -1,52 +1,488 @@
 {
-  "bench_press": {
-    "name": "Bench Press",
+  "barbell_bench_press": {
+    "name": "Bench Press (Barbell)",
     "muscle": "Chest",
+    "muscles": "Upper chest; Lower chest; Front delts; Triceps",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 2,
-    "instructions": [],
-    "demo": "bench_press.gif"
+    "instructions": [
+      "Lie flat on a bench with your eyes under the barbell, feet planted firmly on the floor, and shoulder blades pulled down and back.",
+      "Grip the bar slightly wider than shoulder-width with wrists stacked over your forearms, unrack it, and lock it out over your shoulders.",
+      "Brace your core, inhale, and lower the bar under control to your mid-to-lower chest while keeping elbows tucked at roughly a 45-to-75-degree angle.",
+      "Pause briefly without bouncing off your chest, then drive your feet into the floor and press the bar up and slightly back until your arms lock out."
+    ],
+    "demo": "barbell_bench_press.gif"
   },
-  "incline_bench_press": {
-    "name": "Incline Bench Press",
+
+  "wide_barbell_bench_press": {
+    "name": "Bench Press (Barbell - Wide Grip)",
     "muscle": "Chest",
+    "muscles": "Upper chest; Lower chest; Front delts; Triceps",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 2,
-    "instructions": [],
-    "demo": "incline_bench_press.gif"
+    "instructions": [
+      "Lie flat on a bench with your eyes under the barbell, feet planted firmly on the floor, and shoulder blades pulled down and back.",
+      "Grip the bar wide—about 1.5 to 2 times shoulder-width, typically with ring or index fingers on the bar rings—with wrists stacked over your forearms, then unrack and lock it out over your shoulders.",
+      "Brace your core, inhale, and lower the bar under control to your mid-chest while keeping elbows flared slightly wider than a standard press, around 60 to 75 degrees.",
+      "Pause briefly without bouncing off your chest, then drive your feet into the floor and press the bar up and slightly back until your arms lock out."
+    ],
+    "demo": "wide_barbell_bench_press.gif"
   },
+
+  "close_barbell_bench_press": {
+    "name": "Bench Press (Barbell - Close Grip)",
+    "muscle": "Chest",
+    "muscles": "Triceps; Lower chest; Upper chest; Front delts",
+    "equipment": "Barbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Lie flat on a bench with your eyes under the barbell, feet planted firmly on the floor, and shoulder blades pulled down and back.",
+      "Grip the bar at or just inside shoulder-width—leaving at least a hand's width between your thumbs to protect your wrists—with wrists stacked over your forearms, then unrack and lock it out over your shoulders.",
+      "Brace your core, inhale, and lower the bar under control to your lower chest or upper sternum while keeping elbows tucked tightly against your sides at roughly a 15-to-30-degree angle.",
+      "Pause briefly without bouncing off your chest, then drive your feet into the floor and press the bar up and slightly back until your arms lock out."
+    ],
+    "demo": "close_barbell_bench_press.gif"
+  },
+
   "db_bench_press": {
-    "name": "Dumbbell Bench Press",
+    "name": "Bench Press (Dumbbell)",
     "muscle": "Chest",
+    "muscles": "Upper chest; Lower chest; Front delts; Triceps",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 2,
-    "instructions": [],
+    "instructions": [
+      "Sit on a flat bench holding a dumbbell in each hand on your thighs, plant your feet firmly on the floor, and pull your shoulder blades down and back.",
+      "Kick the dumbbells up to your chest as you lie back, brace your core, and press them up over your shoulders with palms slightly angled or facing forward.",
+      "Inhale and lower the dumbbells under control to the sides of your chest while keeping elbows tucked at roughly a 45-degree angle rather than flaring out.",
+      "Pause briefly without bouncing, then drive your feet into the floor and press the dumbbells up and slightly together until your arms extend without slamming them."
+    ],
     "demo": "db_bench_press.gif"
   },
-  "incline_db_press": {
-    "name": "Incline Dumbbell Press",
+
+  "smith_bench_press": {
+    "name": "Bench Press (Smith Machine)",
     "muscle": "Chest",
+    "muscles": "Upper chest; Lower chest; Front delts; Triceps",
+    "equipment": "Smith Machine",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Center a flat bench inside the Smith machine so the bar aligns with your mid-to-lower chest, plant your feet firmly on the floor, and pull your shoulder blades down and back.",
+      "Grip the bar slightly wider than shoulder-width with wrists stacked over your forearms, press up slightly, and rotate your wrists to unhook the safety latches.",
+      "Brace your core, inhale, and lower the bar along the fixed track to your mid-to-lower chest while keeping elbows tucked at roughly a 45-to-60-degree angle.",
+      "Pause briefly without bouncing off your chest, press the bar straight up until your arms lock out, and rotate your wrists back to re-engage the safety latches when finished."
+    ],
+    "demo": "smith_bench_press.gif"
+  },
+
+  "incline_barbell_press": {
+    "name": "Incline Bench Press (Barbell)",
+    "muscle": "Chest",
+    "muscles": "Upper chest; Front delts; Triceps",
+    "equipment": "Barbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Set an adjustable bench to a 30-to-45-degree incline, sit back with your eyes under the barbell, plant your feet firmly on the floor, and pull your shoulder blades down and back.",
+      "Grip the bar slightly wider than shoulder-width with wrists stacked over your forearms, unrack it, and hold it directly over your upper chest.",
+      "Brace your core, inhale, and lower the bar under control to your upper chest just below the collarbone while keeping elbows tucked at roughly a 45-to-60-degree angle.",
+      "Pause briefly without bouncing off your chest, then drive your feet into the floor and press the bar straight up until your arms lock out."
+    ],
+    "tips": [
+      "Incline bench is more difficult than flat bench - expect to lift about 80% of what you normally do."
+    ],
+    "demo": "incline_barbell_press.gif"
+  },
+
+  "incline_db_press": {
+    "name": "Incline Bench Press (Dumbbell)",
+    "muscle": "Chest",
+    "muscles": "Upper chest; Front delts; Triceps",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 2,
-    "instructions": [],
+    "instructions": [
+      "Set an adjustable bench to a 30-to-45-degree incline, sit with a dumbbell on each thigh, plant your feet firmly on the floor, and pull your shoulder blades down and back.",
+      "Kick the dumbbells up to your shoulders as you lie back, brace your core, and press them straight up over your upper chest with palms slightly angled or facing forward.",
+      "Inhale and lower the dumbbells under control to the sides of your upper chest while keeping elbows tucked at roughly a 45-degree angle rather than flaring out.",
+      "Pause briefly without bouncing, then press the dumbbells up and slightly together until your arms extend without clanking the weights."
+    ],
+     "tips": [
+      "Incline bench is more difficult than flat bench - expect to lift about 80% of what you normally do."
+    ],
     "demo": "incline_db_press.gif"
   },
+
+  "incline_smith_press": {
+    "name": "Incline ench Press (Smith Machine)",
+    "muscle": "Chest",
+    "muscles": "Upper chest; Front delts; Triceps",
+    "equipment": "Smith Machine",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Set an adjustable bench to a 30-to-45-degree incline and center it inside the Smith machine so the bar aligns with your upper chest just below the collarbone.",
+      "Plant your feet firmly on the floor, pull your shoulder blades down and back, grip the bar slightly wider than shoulder-width, and rotate your wrists to unhook the safety latches.",
+      "Brace your core, inhale, and lower the bar along the fixed track to your upper chest while keeping elbows tucked at roughly a 45-to-60-degree angle.",
+      "Pause briefly without bouncing, press the bar straight up until your arms lock out, and rotate your wrists back to re-engage the safety latches when finished."
+    ],
+     "tips": [
+      "Incline bench is more difficult than flat bench - expect to lift about 80% of what you normally do."
+    ],
+    "demo": "incline_smith_press.gif"
+  },
+
+  "decline_barbell_press": {
+    "name": "Decline Bench Press (Barbell)",
+    "muscle": "Chest",
+    "muscles": "Lower chest; Front delts; Triceps",
+    "equipment": "Barbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Set a decline bench to a 15-to-30-degree decline, sit back with your eyes under the barbell, lock your legs securely under the roller pads, and pull your shoulder blades down and back.",
+      "Grip the bar slightly wider than shoulder-width with wrists stacked over your forearms, unrack it, and hold it directly over your lower chest.",
+      "Brace your core, inhale, and lower the bar under control to your lower chest just above the bottom of your sternum while keeping elbows tucked at roughly a 45-to-60-degree angle.",
+      "Pause briefly without bouncing off your chest, then press the bar straight up until your arms lock out."
+    ],
+     "tips": [
+      "Decline bench is easier than flat bench - expect to lift about 10% more than you normally do."
+    ],
+    "demo": "decline_barbell_press.gif"
+  },
+
+  "decline_db_press": {
+    "name": "Decline Bench Press (Dumbbell)",
+    "muscle": "Chest",
+    "muscles": "Lower chest; Front delts; Triceps",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Set a decline bench to a 15-to-30-degree decline, sit with a dumbbell on each thigh, lock your legs securely under the roller pads, and pull your shoulder blades down and back.",
+      "Carefully guide the dumbbells up to your chest as you lie back, brace your core, and press them straight up over your lower chest with palms slightly angled or facing forward.",
+      "Inhale and lower the dumbbells under control to the sides of your lower chest while keeping elbows tucked at roughly a 45-degree angle rather than flaring out.",
+      "Pause briefly without bouncing, then press the dumbbells up and slightly together until your arms extend without clanking the weights."
+    ],
+      "tips": [
+      "Decline bench is easier than flat bench - expect to lift about 10% more than you normally do."
+    ],
+    "demo": "decline_db_press.gif"
+  },
+
   "chest_fly_machine": {
     "name": "Chest Fly (Machine)",
     "muscle": "Chest",
+    "muscles": "Upper chest; Lower chest; Front delts",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 4,
-    "instructions": [],
+    "instructions": [
+      "Adjust the seat height so the handles line up with your mid-chest, sit tall with your back pressed against the pad, and plant your feet firmly on the floor.",
+      "Grasp the handles or rest your forearms on the pads with a slight, fixed bend in your elbows and your shoulder blades pulled slightly back.",
+      "Brace your core and bring the handles or pads together in a smooth arc in front of your chest, squeezing your chest at peak contraction without slamming the weight stack.",
+      "Inhale and open your arms slowly under control until you feel a comfortable stretch across your chest, stopping before your shoulders roll forward."
+    ],
     "demo": "chest_fly_machine.gif"
   },
+
+  "chest_fly_db": {
+    "name": "Chest Fly (Dumbbell)",
+    "muscle": "Chest",
+    "muscles": "Upper chest; Lower chest; Front delts",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 4,
+    "instructions": [
+      "Sit on a flat bench holding a dumbbell in each hand on your thighs, plant your feet firmly on the floor, and pull your shoulder blades down and back.",
+      "Kick the dumbbells up as you lie back and press them over your chest with palms facing each other and a slight, fixed bend in your elbows.",
+      "Inhale and lower the dumbbells out to your sides in a wide arc until your elbows are roughly level with your torso and you feel a stretch across your chest.",
+      "Exhale and squeeze your chest to bring the dumbbells back up along the same arc until they are above your chest without clanking them together."
+    ],
+    "demo": "chest_fly_db.gif"
+  },
+
+  "rear_delt_fly_machine": {
+    "name": "Rear Delt Fly (Machine)",
+    "muscle": "Shoulders",
+    "muscles": "Rear delts; Upper back; Side delts",
+    "equipment": "Machine",
+    "kind": "weight_reps",
+    "tier": 4,
+    "instructions": [
+      "Adjust the seat height so the handles align with shoulder height, adjust the pivot arms inward if needed, and sit facing the pad with your chest braced firmly against it.",
+      "Plant your feet on the floor, grip the handles with a neutral or overhand grip, and keep a slight, fixed bend in your elbows.",
+      "Brace your core and sweep your arms out and back in a wide arc until your elbows reach roughly in line with your torso, leading with your rear delts rather than shrugging.",
+      "Pause briefly, then return the handles slowly under control to the starting position without letting the weight stack slam."
+    ],
+    "demo": "rear_delt_fly_machine.gif"
+  },
+
+  "rear_delt_fly_db": {
+    "name": "Rear Delt Fly (Dumbbell)",
+    "muscle": "Shoulders",
+    "muscles": "Rear delts; Upper back; Side delts",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 4,
+    "instructions": [
+      "Stand with feet hip-width apart holding a dumbbell in each hand, brace your core, and hinge forward at the hips until your torso is nearly parallel to the floor.",
+      "Let the dumbbells hang straight down beneath your shoulders with palms facing each other and a slight, fixed bend in your elbows.",
+      "Raise both arms out to the sides in a wide arc until they reach shoulder height, driving through the backs of your shoulders rather than shrugging your traps.",
+      "Pause briefly at the top, then lower the dumbbells slowly under control back to the starting position without swinging your torso."
+    ],
+    "demo": "rear_delt_fly_db.gif"
+  },
+
+  "bicep_curl_barbell": {
+    "name": "Bicep Curl (Barbell)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Barbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Stand tall with feet shoulder-width apart holding a barbell with an underhand, shoulder-width grip, arms extended, and elbows tucked near your sides.",
+      "Brace your core and keep your upper arms and torso steady without swinging or leaning back.",
+      "Curl the bar upward in a smooth arc toward your upper chest while keeping your wrists straight and elbows pinned in place.",
+      "Squeeze your biceps at the top, then lower the bar slowly under control until your arms are nearly straight without locking out abruptly."
+    ],
+    "demo": "bicep_curl_barbell.gif"
+  },
+
+  "bicep_curl_ez_bar": {
+    "name": "Bicep Curl (EZ Bar)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "EZ Bar",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Stand tall with feet shoulder-width apart gripping the angled cambered sections of an EZ bar underhand, arms extended, and elbows tucked near your sides.",
+      "Brace your core and keep your upper arms still so momentum does not drive the weight up.",
+      "Curl the EZ bar up in a smooth arc toward your upper chest while maintaining a neutral, comfortable wrist angle.",
+      "Pause briefly at peak contraction, then lower the bar slowly under control back toward the starting position."
+    ],
+    "demo": "bicep_curl_ez_bar.gif"
+  },
+
+  "bicep_curl_dumbbell": {
+    "name": "Bicep Curl (Dumbbell)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Stand tall with feet shoulder-width apart holding a dumbbell in each hand at your sides with palms facing forward or slightly inward, core braced.",
+      "Keep your upper arms pinned against your sides without swinging your torso or moving your elbows forward.",
+      "Curl the dumbbells upward—rotating palms fully up if starting neutral—until your forearms approach vertical and your biceps contract hard.",
+      "Lower the dumbbells slowly under control back to the starting position without letting momentum take over."
+    ],
+    "demo": "bicep_curl_dumbbell.gif"
+  },
+
+  "bicep_curl_cable": {
+    "name": "Bicep Curl (Cable)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Cable",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Set a single cable pulley or cable station to its lowest position and attach a straight bar, EZ bar, or D-handle.",
+      "Step back slightly with feet shoulder-width apart, brace your core, and keep your elbows tucked close to your sides with constant cable tension.",
+      "Curl the attachment upward in a smooth arc toward your upper chest without letting your elbows drift forward or leaning back.",
+      "Squeeze at the top, then lower slowly under control until your arms extend without letting the weight stack clank."
+    ],
+    "demo": "bicep_curl_cable.gif"
+  },
+
+  "bicep_curl_machine": {
+    "name": "Bicep Curl (Machine)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Machine",
+    "kind": "weight_reps",
+    "tier": 3,
+    "instructions": [
+      "Adjust the seat height so your elbows align with the machine's pivot point and your upper arms rest evenly on the pad.",
+      "Grasp the handles with an underhand grip, brace your core, and keep your chest and back pressed firmly against the support.",
+      "Curl the handles upward in a smooth arc until your biceps are fully contracted without lifting your elbows off the pad.",
+      "Lower the weight slowly under control until your arms reach full or near-full extension without slamming the stack."
+    ],
+    "demo": "bicep_curl_machine.gif"
+  },
+
+  "incline_bicep_curl_db": {
+    "name": "Incline Bicep Curl (Dumbbell)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Set an adjustable bench to a 45-to-60-degree incline, sit back with your head and shoulders supported, and let a dumbbell hang straight down in each hand with palms forward.",
+      "Brace your core and keep your upper arms hanging vertically behind your torso to stretch the long head of the biceps without swinging.",
+      "Curl the dumbbells upward in a smooth arc toward your shoulders while keeping your elbows stationary.",
+      "Pause briefly at the top, then lower slowly under control into a full stretch without shrugging your shoulders."
+    ],
+    "demo": "incline_bicep_curl_db.gif"
+  },
+
+  "hammer_curl_db": {
+    "name": "Hammer Curl (Dumbbell)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Stand tall with feet shoulder-width apart holding a dumbbell in each hand at your sides with palms facing each other in a neutral grip.",
+      "Brace your core and keep your elbows tucked close to your sides without swinging your body.",
+      "Curl the dumbbells upward while maintaining a neutral palm-inward position throughout the entire range of motion.",
+      "Pause briefly at the top, then lower slowly under control back to the starting position."
+    ],
+    "demo": "hammer_curl_db.gif"
+  },
+
+  "hammer_curl_cable": {
+    "name": "Hammer Curl (Cable)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Cable",
+    "kind": "weight_reps",
+    "tier": 3,
+    "instructions": [
+      "Set a low cable pulley and attach a rope handle, then stand tall facing the machine with feet shoulder-width apart and core braced.",
+      "Grasp the rope ends with palms facing each other and keep your elbows pinned near your sides.",
+      "Curl the rope upward along a neutral grip path without letting your elbows flare or drift forward.",
+      "Squeeze at the top, then lower slowly under control until your arms extend with steady tension."
+    ],
+    "demo": "hammer_curl_cable.gif"
+  },
+
+  "preacher_curl_ez_bar": {
+    "name": "Preacher Curl (EZ Bar)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "EZ Bar",
+    "kind": "weight_reps",
+    "tier": 2,
+    "instructions": [
+      "Adjust the preacher bench height so your armpits sit near the top edge of the angled pad, then place your upper arms flat against the pad and grip the EZ bar underhand.",
+      "Brace your core and keep your upper arms and chest firmly planted against the pad throughout the set.",
+      "Curl the EZ bar upward in a smooth arc toward your shoulders without lifting your elbows off the pad.",
+      "Lower the bar slowly under control toward full extension without hyperextending or dropping rapidly at the bottom."
+    ],
+    "demo": "preacher_curl_ez_bar.gif"
+  },
+
+  "preacher_curl_db": {
+    "name": "Preacher Curl (Dumbbell)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 3,
+    "instructions": [
+      "Sit on a preacher bench and rest your working upper arm flat against the angled pad while holding a dumbbell with an underhand grip.",
+      "Brace your core and keep your shoulder and elbow locked against the pad so your torso does not twist or lean.",
+      "Curl the dumbbell upward in a smooth arc toward your shoulder while keeping your wrist straight.",
+      "Lower slowly under control back toward extension without letting the weight yank your elbow joint."
+    ],
+    "demo": "preacher_curl_db.gif"
+  },
+
+  "concentration_curl_db": {
+    "name": "Concentration Curl (Dumbbell)",
+    "muscle": "Arms",
+    "muscles": "Biceps; Forearms",
+    "equipment": "Dumbbell",
+    "kind": "weight_reps",
+    "tier": 3,
+    "instructions": [
+      "Sit on the edge of a bench with feet planted wide, hold a dumbbell in one hand with palm facing up, and brace the back of your working upper arm against your inner thigh.",
+      "Keep your torso steady without rounding forward or swinging the weight up.",
+      "Curl the dumbbell upward toward your shoulder while keeping your upper arm braced against your leg.",
+      "Squeeze hard at the top, then lower slowly under control until your arm is nearly extended."
+    ],
+    "demo": "concentration_curl_db.gif"
+  },
+
+  "reverse_curl_barbell": {
+    "name": "Reverse Curl (Barbell)",
+    "muscle": "Arms",
+    "muscles": "Forearms; Biceps",
+    "equipment": "Barbell",
+    "kind": "weight_reps",
+    "tier": 3,
+    "instructions": [
+      "Stand tall with feet shoulder-width apart holding a barbell with an overhand, shoulder-width grip, arms extended, and elbows close to your sides.",
+      "Brace your core and keep your wrists straight and locked in line with your forearms.",
+      "Curl the bar upward in a smooth arc toward shoulder height without swinging your torso or bending your wrists back.",
+      "Lower the bar slowly under control back to the starting position."
+    ],
+    "demo": "reverse_curl_barbell.gif"
+  },
+
+  "reverse_curl_ez_bar": {
+    "name": "Reverse Curl (EZ Bar)",
+    "muscle": "Arms",
+    "muscles": "Forearms; Biceps",
+    "equipment": "EZ Bar",
+    "kind": "weight_reps",
+    "tier": 3,
+    "instructions": [
+      "Adjust the preacher bench height so your armpits sit near the top edge of the angled pad, then place your upper arms flat against the pad and grip the EZ bar overhand.",
+      "Brace your core and keep your upper arms and chest firmly planted against the pad throughout the set.",
+      "Curl the EZ bar upward in a smooth arc toward your shoulders without lifting your elbows off the pad.",
+      "Lower the bar slowly under control toward full extension without hyperextending or dropping rapidly at the bottom."
+    ],
+    "demo": "reverse_curl_ez_bar.gif"
+  },
+
+  "hip_abductor": {
+    "name": "Hip Abductor (Machine)",
+    "muscle": "Legs",
+    "muscles": "Abductors; Glutes",
+    "equipment": "Machine",
+    "kind": "weight_reps",
+    "tier": 4,
+    "instructions": [
+      "Sit upright in the hip abductor machine with your back pressed firmly against the pad, feet placed on the footrests, and the outer sides of your thighs resting against the pads.",
+      "Adjust the starting range-of-motion lever so your legs start comfortably together, then grip the side handles and brace your core.",
+      "Press your knees and thighs outward in a smooth, controlled arc until you feel a strong contraction in your outer glutes and hips.",
+      "Pause briefly at the widest point, then return your legs slowly under control to the starting position without letting the weight stack slam."
+    ]
+  },
+
+  "hip_adductor": {
+    "name": "Hip Adductor (Machine)",
+    "muscle": "Legs",
+    "muscles": "Adductors",
+    "equipment": "Machine",
+    "kind": "weight_reps",
+    "tier": 4,
+    "instructions": [
+      "Sit upright in the hip adductor machine with your back pressed firmly against the pad, feet placed on the footrests, and the inner sides of your thighs resting against the pads.",
+      "Set the starting range-of-motion lever to a comfortable wide stretch, grip the side handles, and brace your core.",
+      "Squeeze your inner thighs together in a smooth, controlled arc until the pads meet or approach contact.",
+      "Pause briefly at peak contraction, then let your legs open slowly under control back to the starting position without letting the weight stack slam."
+    ]
+  },
+
+
+
+
   "cable_crossover": {
     "name": "Cable Crossover",
     "muscle": "Chest",
+    "muscles": "chest; front_delts",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 4,
@@ -56,6 +492,7 @@
   "push_up": {
     "name": "Push-up",
     "muscle": "Chest",
+    "muscles": "chest; triceps; front_delts; abs",
     "equipment": "Bodyweight",
     "kind": "bodyweight_reps",
     "tier": 3,
@@ -65,6 +502,7 @@
   "dip": {
     "name": "Dip",
     "muscle": "Chest",
+    "muscles": "chest; triceps; front_delts",
     "equipment": "Bodyweight",
     "kind": "bodyweight_reps",
     "tier": 2,
@@ -74,6 +512,7 @@
   "chest_press_machine": {
     "name": "Chest Press (Machine)",
     "muscle": "Chest",
+    "muscles": "chest; triceps; front_delts",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 3,
@@ -82,38 +521,25 @@
   "incline_chest_press_machine": {
     "name": "Incline Chest Press (Machine)",
     "muscle": "Chest",
+    "muscles": "chest; front_delts; triceps",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 3,
     "instructions": []
   },
-  "close_grip_bench_press": {
-    "name": "Close-Grip Bench Press",
-    "muscle": "Chest",
-    "equipment": "Barbell",
-    "kind": "weight_reps",
-    "tier": 2,
-    "instructions": []
-  },
-  "db_chest_fly": {
-    "name": "Chest Fly (Dumbbell)",
-    "muscle": "Chest",
-    "equipment": "Dumbbell",
-    "kind": "weight_reps",
-    "tier": 4,
-    "instructions": []
-  },
   "assisted_dip": {
     "name": "Dip (Assisted)",
     "muscle": "Chest",
+    "muscles": "chest; triceps; front_delts",
     "equipment": "Machine",
-    "kind": "weight_reps",
+    "kind": "assisted_reps",
     "tier": 3,
     "instructions": []
   },
   "deadlift": {
     "name": "Deadlift",
     "muscle": "Back",
+    "muscles": "hamstrings; glutes; lower_back; traps; forearms; quads",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 1,
@@ -123,6 +549,7 @@
   "barbell_row": {
     "name": "Barbell Row",
     "muscle": "Back",
+    "muscles": "lats; upper_back; rear_delts; biceps; lower_back",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 2,
@@ -132,6 +559,7 @@
   "db_row": {
     "name": "Dumbbell Row",
     "muscle": "Back",
+    "muscles": "lats; upper_back; rear_delts; biceps",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 3,
@@ -141,6 +569,7 @@
   "lat_pulldown": {
     "name": "Lat Pulldown",
     "muscle": "Back",
+    "muscles": "lats; upper_back; biceps",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 2,
@@ -150,6 +579,7 @@
   "seated_cable_row": {
     "name": "Seated Cable Row",
     "muscle": "Back",
+    "muscles": "upper_back; lats; rear_delts; biceps",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 3,
@@ -159,6 +589,7 @@
   "pull_up": {
     "name": "Pull-up",
     "muscle": "Back",
+    "muscles": "lats; upper_back; biceps; forearms",
     "equipment": "Bodyweight",
     "kind": "bodyweight_reps",
     "tier": 2,
@@ -168,6 +599,7 @@
   "chin_up": {
     "name": "Chin-up",
     "muscle": "Back",
+    "muscles": "lats; biceps; upper_back; forearms",
     "equipment": "Bodyweight",
     "kind": "bodyweight_reps",
     "tier": 2,
@@ -177,6 +609,7 @@
   "t_bar_row": {
     "name": "T-Bar Row",
     "muscle": "Back",
+    "muscles": "upper_back; lats; rear_delts; biceps",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 2,
@@ -186,14 +619,16 @@
   "assisted_pull_up": {
     "name": "Pull-up (Assisted)",
     "muscle": "Back",
+    "muscles": "lats; upper_back; biceps",
     "equipment": "Machine",
-    "kind": "weight_reps",
+    "kind": "assisted_reps",
     "tier": 3,
     "instructions": []
   },
   "dead_hang": {
     "name": "Dead Hang",
     "muscle": "Back",
+    "muscles": "forearms; lats",
     "equipment": "Bodyweight",
     "kind": "duration",
     "base_met": 3.0,
@@ -202,6 +637,7 @@
   "squat": {
     "name": "Squat",
     "muscle": "Legs",
+    "muscles": "quads; glutes; adductors; lower_back",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 1,
@@ -211,6 +647,7 @@
   "front_squat": {
     "name": "Front Squat",
     "muscle": "Legs",
+    "muscles": "quads; glutes; abs",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 1,
@@ -220,6 +657,7 @@
   "romanian_deadlift": {
     "name": "Romanian Deadlift",
     "muscle": "Legs",
+    "muscles": "hamstrings; glutes; lower_back",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 1,
@@ -229,6 +667,7 @@
   "leg_press": {
     "name": "Leg Press",
     "muscle": "Legs",
+    "muscles": "quads; glutes; adductors",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 3,
@@ -238,6 +677,7 @@
   "leg_extension": {
     "name": "Leg Extension",
     "muscle": "Legs",
+    "muscles": "quads",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 4,
@@ -247,6 +687,7 @@
   "leg_curl": {
     "name": "Leg Curl",
     "muscle": "Legs",
+    "muscles": "hamstrings; calves",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 4,
@@ -256,6 +697,7 @@
   "bulgarian_split_squat": {
     "name": "Bulgarian Split Squat",
     "muscle": "Legs",
+    "muscles": "quads; glutes; adductors",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 3,
@@ -265,6 +707,7 @@
   "walking_lunge": {
     "name": "Walking Lunge",
     "muscle": "Legs",
+    "muscles": "quads; glutes; hamstrings",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 3,
@@ -274,6 +717,7 @@
   "hip_thrust": {
     "name": "Hip Thrust",
     "muscle": "Legs",
+    "muscles": "glutes; hamstrings",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 2,
@@ -283,6 +727,7 @@
   "calf_raise": {
     "name": "Calf Raise",
     "muscle": "Legs",
+    "muscles": "calves",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 4,
@@ -292,6 +737,7 @@
   "goblet_squat": {
     "name": "Goblet Squat",
     "muscle": "Legs",
+    "muscles": "quads; glutes; adductors",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 3,
@@ -301,30 +747,17 @@
   "hack_squat": {
     "name": "Hack Squat",
     "muscle": "Legs",
+    "muscles": "quads; glutes",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 3,
     "instructions": []
   },
-  "hip_abductor": {
-    "name": "Hip Abductor (Machine)",
-    "muscle": "Legs",
-    "equipment": "Machine",
-    "kind": "weight_reps",
-    "tier": 4,
-    "instructions": []
-  },
-  "hip_adductor": {
-    "name": "Hip Adductor (Machine)",
-    "muscle": "Legs",
-    "equipment": "Machine",
-    "kind": "weight_reps",
-    "tier": 4,
-    "instructions": []
-  },
+
   "glute_kickback": {
     "name": "Glute Kickback (Machine)",
     "muscle": "Legs",
+    "muscles": "glutes; hamstrings",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 4,
@@ -333,6 +766,7 @@
   "step_up": {
     "name": "Step-up",
     "muscle": "Legs",
+    "muscles": "quads; glutes",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 3,
@@ -341,6 +775,7 @@
   "overhead_press": {
     "name": "Overhead Press",
     "muscle": "Shoulders",
+    "muscles": "front_delts; side_delts; triceps; traps",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 2,
@@ -350,6 +785,7 @@
   "db_shoulder_press": {
     "name": "Dumbbell Shoulder Press",
     "muscle": "Shoulders",
+    "muscles": "front_delts; side_delts; triceps",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 2,
@@ -359,6 +795,7 @@
   "lateral_raise": {
     "name": "Lateral Raise",
     "muscle": "Shoulders",
+    "muscles": "side_delts; traps",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 4,
@@ -368,9 +805,7 @@
   "lateral_raise_cable": {
     "name": "Lateral Raise (Cable)",
     "muscle": "Shoulders",
-    "secondary": [
-      "Traps"
-    ],
+    "muscles": "side_delts; traps",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 4,
@@ -386,18 +821,10 @@
     ],
     "demo": "lateral_raise_cable.gif"
   },
-  "rear_delt_fly": {
-    "name": "Rear Delt Fly",
-    "muscle": "Shoulders",
-    "equipment": "Dumbbell",
-    "kind": "weight_reps",
-    "tier": 4,
-    "instructions": [],
-    "demo": "rear_delt_fly.gif"
-  },
   "face_pull": {
     "name": "Face Pull",
     "muscle": "Shoulders",
+    "muscles": "rear_delts; upper_back; traps",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 4,
@@ -407,6 +834,7 @@
   "shoulder_press_machine": {
     "name": "Shoulder Press (Machine)",
     "muscle": "Shoulders",
+    "muscles": "front_delts; side_delts; triceps",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 3,
@@ -415,6 +843,7 @@
   "upright_row": {
     "name": "Upright Row",
     "muscle": "Shoulders",
+    "muscles": "side_delts; traps; biceps",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 3,
@@ -423,6 +852,7 @@
   "barbell_curl": {
     "name": "Barbell Curl",
     "muscle": "Arms",
+    "muscles": "biceps; forearms",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 4,
@@ -432,6 +862,7 @@
   "db_curl": {
     "name": "Dumbbell Curl",
     "muscle": "Arms",
+    "muscles": "biceps; forearms",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 4,
@@ -441,6 +872,7 @@
   "hammer_curl": {
     "name": "Hammer Curl",
     "muscle": "Arms",
+    "muscles": "biceps; forearms",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 4,
@@ -450,6 +882,7 @@
   "tricep_pushdown": {
     "name": "Tricep Pushdown",
     "muscle": "Arms",
+    "muscles": "triceps",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 4,
@@ -459,6 +892,7 @@
   "skull_crusher": {
     "name": "Skull Crusher",
     "muscle": "Arms",
+    "muscles": "triceps",
     "equipment": "Barbell",
     "kind": "weight_reps",
     "tier": 4,
@@ -468,6 +902,7 @@
   "overhead_tricep_ext": {
     "name": "Overhead Tricep Extension",
     "muscle": "Arms",
+    "muscles": "triceps",
     "equipment": "Dumbbell",
     "kind": "weight_reps",
     "tier": 4,
@@ -477,6 +912,7 @@
   "machine_curl": {
     "name": "Bicep Curl (Machine)",
     "muscle": "Arms",
+    "muscles": "biceps",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 4,
@@ -485,6 +921,7 @@
   "bench_dip": {
     "name": "Bench Dip",
     "muscle": "Arms",
+    "muscles": "triceps; chest; front_delts",
     "equipment": "Bodyweight",
     "kind": "bodyweight_reps",
     "tier": 4,
@@ -493,6 +930,7 @@
   "seated_dip_machine": {
     "name": "Seated Dip (Machine)",
     "muscle": "Arms",
+    "muscles": "triceps; chest",
     "equipment": "Machine",
     "kind": "weight_reps",
     "tier": 3,
@@ -501,6 +939,7 @@
   "plank": {
     "name": "Plank",
     "muscle": "Core",
+    "muscles": "abs; obliques",
     "equipment": "Bodyweight",
     "kind": "duration",
     "base_met": 3.0,
@@ -510,6 +949,7 @@
   "hanging_leg_raise": {
     "name": "Hanging Leg Raise",
     "muscle": "Core",
+    "muscles": "abs; obliques; forearms",
     "equipment": "Bodyweight",
     "kind": "bodyweight_reps",
     "base_met": 3.5,
@@ -519,6 +959,7 @@
   "cable_crunch": {
     "name": "Cable Crunch",
     "muscle": "Core",
+    "muscles": "abs; obliques",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 4,
@@ -528,6 +969,7 @@
   "ab_wheel": {
     "name": "Ab Wheel Rollout",
     "muscle": "Core",
+    "muscles": "abs; lats; obliques",
     "equipment": "Bodyweight",
     "kind": "bodyweight_reps",
     "base_met": 3.5,
@@ -537,6 +979,7 @@
   "pallof_press": {
     "name": "Pallof Press",
     "muscle": "Core",
+    "muscles": "obliques; abs",
     "equipment": "Cable",
     "kind": "weight_reps",
     "tier": 4,
@@ -545,6 +988,7 @@
   "farmers_carry": {
     "name": "Farmer's Carry",
     "muscle": "Core",
+    "muscles": "forearms; traps; abs; obliques",
     "equipment": "Dumbbell",
     "kind": "duration",
     "base_met": 6.0,
@@ -553,62 +997,76 @@
   "treadmill": {
     "name": "Treadmill",
     "muscle": "Cardio",
+    "muscles": "quads; hamstrings; glutes; calves",
     "equipment": "Machine",
-    "kind": "distance",
+    "kind": "cardio",
     "base_met": 8.0,
     "instructions": [],
-    "demo": "treadmill.gif"
+    "demo": "treadmill.gif",
+    "measure": "auto"
   },
   "rowing_machine": {
     "name": "Rowing Machine",
     "muscle": "Cardio",
+    "muscles": "lats; upper_back; quads; glutes; hamstrings; biceps",
     "equipment": "Machine",
-    "kind": "distance",
+    "kind": "cardio",
     "base_met": 7.0,
     "instructions": [],
-    "demo": "rowing_machine.gif"
+    "demo": "rowing_machine.gif",
+    "measure": "m"
   },
   "stationary_bike": {
     "name": "Stationary Bike",
     "muscle": "Cardio",
+    "muscles": "quads; glutes; hamstrings; calves",
     "equipment": "Machine",
-    "kind": "duration",
+    "kind": "cardio",
     "base_met": 6.0,
     "instructions": [],
-    "demo": "stationary_bike.gif"
+    "demo": "stationary_bike.gif",
+    "measure": "auto"
   },
   "stair_climber": {
     "name": "Stair Climber",
     "muscle": "Cardio",
+    "muscles": "glutes; quads; calves; hamstrings",
     "equipment": "Machine",
-    "kind": "duration",
+    "kind": "cardio",
     "base_met": 8.0,
     "instructions": [],
-    "demo": "stair_climber.gif"
+    "demo": "stair_climber.gif",
+    "measure": "floors"
   },
   "walking": {
     "name": "Walking",
     "muscle": "Cardio",
+    "muscles": "quads; hamstrings; glutes; calves",
     "equipment": "None",
-    "kind": "distance",
+    "kind": "cardio",
     "base_met": 3.5,
-    "instructions": []
+    "instructions": [],
+    "measure": "auto"
   },
   "elliptical": {
     "name": "Elliptical",
     "muscle": "Cardio",
+    "muscles": "quads; glutes; hamstrings",
     "equipment": "Machine",
-    "kind": "duration",
+    "kind": "cardio",
     "base_met": 5.0,
-    "instructions": []
+    "instructions": [],
+    "measure": "none"
   },
   "swimming": {
     "name": "Swimming",
     "muscle": "Cardio",
+    "muscles": "lats; front_delts; triceps; quads",
     "equipment": "None",
-    "kind": "distance",
+    "kind": "cardio",
     "base_met": 6.0,
-    "instructions": []
+    "instructions": [],
+    "measure": "auto_short"
   },
   "dance_fitness": {
     "name": "Dance Fitness (Zumba)",

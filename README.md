@@ -60,7 +60,7 @@
 
 ---
 
-## What's in Health Assistant v1.4.0
+## What's in Health Assistant v1.4.5
 
 **Health Assistant** has four primary views, each serving a different function in your health journey. 
 

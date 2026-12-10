@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 440">
+  <g id="front">
+    <g data-part="body" fill="#C7C7CC">
+      <ellipse cx="100" cy="30" rx="15" ry="19"/>
+      <path d="M 93,44 L 107,44 L 108,62 L 92,62 Z"/>
+      <path d="M 100,60 L 108,60 Q 122,62 130,65 Q 152,66 159,92 L 145,104 L 139,104 Q 137,135 131,165 Q 130,180 137,198 Q 140,215 138,240 Q 138,270 131,298 Q 129,308 129,318 Q 134,345 127,385 L 118,402 Q 126,416 124,428 L 105,428 L 104,402 Q 103,360 104,322 L 104,300 Q 103,250 102,216 L 100,214 L 98,216 Q 97,250 96,300 L 96,322 Q 97,360 96,402 L 95,428 L 76,428 Q 74,416 82,402 L 73,385 Q 66,345 71,318 Q 71,308 69,298 Q 62,270 62,240 Q 60,215 63,198 Q 70,180 69,165 Q 63,135 61,104 L 55,104 L 41,92 Q 48,66 70,65 Q 78,62 92,60 Z"/>
+      <path d="M 136,70 Q 154,70 159,92 Q 163,118 163,146 Q 168,154 168,158 Q 175,185 176,212 L 175,224 Q 182,238 177,255 Q 171,258 167,254 Q 163,240 162,226 Q 152,190 148,152 Q 145,128 141,104 L 134,96 Z"/>
+      <path d="M 64,70 Q 46,70 41,92 Q 37,118 37,146 Q 32,154 32,158 Q 25,185 24,212 L 25,224 Q 18,238 23,255 Q 29,258 33,254 Q 37,240 38,226 Q 48,190 52,152 Q 55,128 59,104 L 66,96 Z"/>
+    </g>
+    <g data-muscle="traps"><title>Traps</title>
+      <path data-side="left" d="M 108.5,60 Q 118,61.5 126,64.5 L 110,66 Z"/>
+      <path data-side="right" d="M 91.5,60 Q 82,61.5 74,64.5 L 90,66 Z"/>
+    </g>
+    <g data-muscle="front_delts"><title>Front delts</title>
+      <path data-side="left" d="M 132,68 Q 141,67 144,73 L 140.5,100 Q 133,90 131,80 Z"/>
+      <path data-side="right" d="M 68,68 Q 59,67 56,73 L 59.5,100 Q 67,90 69,80 Z"/>
+    </g>
+    <g data-muscle="side_delts"><title>Side delts</title>
+      <path data-side="left" d="M 146.5,73.5 Q 154,78 156,94 L 152,100 L 143.5,101 Z"/>
+      <path data-side="right" d="M 53.5,73.5 Q 46,78 44,94 L 48,100 L 56.5,101 Z"/>
+    </g>
+    <g data-muscle="upper_chest"><title>Upper chest</title>
+      <path data-side="left" d="M 102,74 L 127,71 Q 129,76 129,84 L 102,88 Z"/>
+      <path data-side="right" d="M 98,74 L 73,71 Q 71,76 71,84 L 98,88 Z"/>
+    </g>
+    <g data-muscle="lower_chest"><title>Lower chest</title>
+      <path data-side="left" d="M 102,89.5 L 129,85.5 Q 135,92 136,100 Q 130,112 112,114 L 102,112 Z"/>
+      <path data-side="right" d="M 98,89.5 L 71,85.5 Q 65,92 64,100 Q 70,112 88,114 L 98,112 Z"/>
+    </g>
+    <g data-muscle="biceps"><title>Biceps</title>
+      <path data-side="left" d="M 145,104 L 155,102 Q 161,120 161,146 Q 154,152 149,148 Q 145,125 145,104 Z"/>
+      <path data-side="right" d="M 55,104 L 45,102 Q 39,120 39,146 Q 46,152 51,148 Q 55,125 55,104 Z"/>
+    </g>
+    <g data-muscle="forearms"><title>Forearms</title>
+      <path data-side="left" d="M 151,157 Q 162,151 167,161 Q 173,185 173,210 L 165,220 Q 156,190 151,157 Z"/>
+      <path data-side="right" d="M 49,157 Q 38,151 33,161 Q 27,185 27,210 L 35,220 Q 44,190 49,157 Z"/>
+    </g>
+    <g data-muscle="abs"><title>Abs</title>
+      <path data-side="left" d="M 102,116 L 117,116 Q 119,150 116,188 L 102,190 Z"/>
+      <path data-side="right" d="M 98,116 L 83,116 Q 81,150 84,188 L 98,190 Z"/>
+    </g>
+    <g data-muscle="obliques"><title>Obliques</title>
+      <path data-side="left" d="M 121,116 L 133,108 Q 131,140 128,168 Q 128,180 131,192 L 119,188 Q 122,150 121,116 Z"/>
+      <path data-side="right" d="M 79,116 L 67,108 Q 69,140 72,168 Q 72,180 69,192 L 81,188 Q 78,150 79,116 Z"/>
+    </g>
+    <g data-muscle="abductors"><title>Abductors</title>
+      <path data-side="left" d="M 127,196 L 134,194 Q 138,210 137,228 L 130,222 Z"/>
+      <path data-side="right" d="M 73,196 L 66,194 Q 62,210 63,228 L 70,222 Z"/>
+    </g>
+    <g data-muscle="quads"><title>Quads</title>
+      <path data-side="left" d="M 118,204 Q 126,200 128,224 L 136,232 Q 135,265 130,296 Q 122,302 114,296 Q 110,250 118,204 Z"/>
+      <path data-side="right" d="M 82,204 Q 74,200 72,224 L 64,232 Q 65,265 70,296 Q 78,302 86,296 Q 90,250 82,204 Z"/>
+    </g>
+    <g data-muscle="adductors"><title>Adductors</title>
+      <path data-side="left" d="M 104,214 L 114,208 Q 111,235 110,262 Q 105,250 104,235 Z"/>
+      <path data-side="right" d="M 96,214 L 86,208 Q 89,235 90,262 Q 95,250 96,235 Z"/>
+    </g>
+    <g data-muscle="calves"><title>Calves</title>
+      <path data-side="left" d="M 105,322 Q 112,330 112,350 Q 110,370 106,380 Q 104,360 105,322 Z"/>
+      <path data-side="right" d="M 95,322 Q 88,330 88,350 Q 90,370 94,380 Q 96,360 95,322 Z"/>
+    </g>
+  </g>
+  <g id="back">
+    <g data-part="body" fill="#C7C7CC">
+      <ellipse cx="300" cy="30" rx="15" ry="19"/>
+      <path d="M 293,44 L 307,44 L 308,62 L 292,62 Z"/>
+      <path d="M 300,60 L 308,60 Q 322,62 330,65 Q 352,66 359,92 L 345,104 L 339,104 Q 337,135 331,165 Q 330,180 337,198 Q 340,215 338,240 Q 338,270 331,298 Q 329,308 329,318 Q 334,345 327,385 L 318,402 Q 326,416 324,428 L 305,428 L 304,402 Q 303,360 304,322 L 304,300 Q 303,250 302,216 L 300,214 L 298,216 Q 297,250 296,300 L 296,322 Q 297,360 296,402 L 295,428 L 276,428 Q 274,416 282,402 L 273,385 Q 266,345 271,318 Q 271,308 269,298 Q 262,270 262,240 Q 260,215 263,198 Q 270,180 269,165 Q 263,135 261,104 L 255,104 L 241,92 Q 248,66 270,65 Q 278,62 292,60 Z"/>
+      <path d="M 336,70 Q 354,70 359,92 Q 363,118 363,146 Q 368,154 368,158 Q 375,185 376,212 L 375,224 Q 382,238 377,255 Q 371,258 367,254 Q 363,240 362,226 Q 352,190 348,152 Q 345,128 341,104 L 334,96 Z"/>
+      <path d="M 264,70 Q 246,70 241,92 Q 237,118 237,146 Q 232,154 232,158 Q 225,185 224,212 L 225,224 Q 218,238 223,255 Q 229,258 233,254 Q 237,240 238,226 Q 248,190 252,152 Q 255,128 259,104 L 266,96 Z"/>
+    </g>
+    <g data-muscle="traps"><title>Traps</title>
+      <path data-side="right" d="M 301,54 L 306.5,54 Q 312,64 327,66 L 321,73 Q 308,84 301,110 Z"/>
+      <path data-side="left" d="M 299,54 L 293.5,54 Q 288,64 273,66 L 279,73 Q 292,84 299,110 Z"/>
+    </g>
+    <g data-muscle="rear_delts"><title>Rear delts</title>
+      <path data-side="right" d="M 332,68 Q 341,67 344,73 L 340.5,100 Q 333,90 331,80 Z"/>
+      <path data-side="left" d="M 268,68 Q 259,67 256,73 L 259.5,100 Q 267,90 269,80 Z"/>
+    </g>
+    <g data-muscle="side_delts"><title>Side delts</title>
+      <path data-side="right" d="M 346.5,73.5 Q 354,78 356,94 L 352,100 L 343.5,101 Z"/>
+      <path data-side="left" d="M 253.5,73.5 Q 246,78 244,94 L 248,100 L 256.5,101 Z"/>
+    </g>
+    <g data-muscle="upper_back"><title>Upper back</title>
+      <path data-side="right" d="M 324,76 L 330,84 Q 331,98 324,108 L 308,108 Q 310,96 313,88 Q 316,80 324,76 Z"/>
+      <path data-side="left" d="M 276,76 L 270,84 Q 269,98 276,108 L 292,108 Q 290,96 287,88 Q 284,80 276,76 Z"/>
+    </g>
+    <g data-muscle="lats"><title>Lats</title>
+      <path data-side="right" d="M 326,112 L 338,103 Q 336,130 331,160 Q 326,172 316,180 Q 314,150 316,130 Q 319,120 326,112 Z"/>
+      <path data-side="left" d="M 274,112 L 262,103 Q 264,130 269,160 Q 274,172 284,180 Q 286,150 284,130 Q 281,120 274,112 Z"/>
+    </g>
+    <g data-muscle="lower_back"><title>Lower back</title>
+      <path data-side="right" d="M 302,124 L 310,120 Q 312,150 312,180 L 302,186 Z"/>
+      <path data-side="left" d="M 298,124 L 290,120 Q 288,150 288,180 L 298,186 Z"/>
+    </g>
+    <g data-muscle="triceps"><title>Triceps</title>
+      <path data-side="right" d="M 345,104 L 355,102 Q 361,120 361,146 Q 354,152 349,148 Q 345,125 345,104 Z"/>
+      <path data-side="left" d="M 255,104 L 245,102 Q 239,120 239,146 Q 246,152 251,148 Q 255,125 255,104 Z"/>
+    </g>
+    <g data-muscle="forearms"><title>Forearms</title>
+      <path data-side="right" d="M 351,157 Q 362,151 367,161 Q 373,185 373,210 L 365,220 Q 356,190 351,157 Z"/>
+      <path data-side="left" d="M 249,157 Q 238,151 233,161 Q 227,185 227,210 L 235,220 Q 244,190 249,157 Z"/>
+    </g>
+    <g data-muscle="abductors"><title>Abductors</title>
+      <path data-side="right" d="M 318,186 Q 328,183 332.5,191 Q 338,206 337,226 Q 336,206 328,197 Q 324,193 318,193 Z"/>
+      <path data-side="left" d="M 282,186 Q 272,183 267.5,191 Q 262,206 263,226 Q 264,206 272,197 Q 276,193 282,193 Z"/>
+    </g>
+    <g data-muscle="glutes"><title>Glutes</title>
+      <path data-side="right" d="M 302,196 L 320,196 Q 332,200 334,216 Q 332,236 314,238 Q 305,236 303,230 Z"/>
+      <path data-side="left" d="M 298,196 L 280,196 Q 268,200 266,216 Q 268,236 286,238 Q 295,236 297,230 Z"/>
+    </g>
+    <g data-muscle="hamstrings"><title>Hamstrings</title>
+      <path data-side="right" d="M 306,244 L 322,242 Q 334,240 336,250 Q 336,275 330,296 Q 320,302 312,296 Q 306,270 306,244 Z"/>
+      <path data-side="left" d="M 294,244 L 278,242 Q 266,240 264,250 Q 264,275 270,296 Q 280,302 288,296 Q 294,270 294,244 Z"/>
+    </g>
+    <g data-muscle="calves"><title>Calves</title>
+      <path data-side="right" d="M 306,322 Q 318,318 328,326 Q 332,345 326,372 Q 318,380 310,376 Q 304,350 306,322 Z"/>
+      <path data-side="left" d="M 294,322 Q 282,318 272,326 Q 268,345 274,372 Q 282,380 290,376 Q 296,350 294,322 Z"/>
+    </g>
+  </g>
+</svg>

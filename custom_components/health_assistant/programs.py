@@ -32,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 PROGRAMS_DIR = os.path.join(DATA_DIR, "programs")
 PREFIX = "builtin:"
 _ID = re.compile(r"^[A-Za-z0-9_-]+$")
-SET_TYPES = {"working", "warmup", "drop", "failure"}
+SET_TYPES = {"working", "warmup", "drop", "failure", "negative"}
 
 
 class BuiltinPrograms:

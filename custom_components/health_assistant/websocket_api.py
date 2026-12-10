@@ -18,6 +18,7 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 
+from . import exercise_schema
 from .const import DOMAIN, VITAL_TYPES
 from .live_activity import notify_targets
 from .model import HealthModel, ValidationError
@@ -290,6 +291,36 @@ async def _exercises(hass, model, msg):
 @command("exercises/create", {vol.Required("exercise"): dict})
 def _exercise_create(hass, model, msg):
     return model.add_exercise(msg["exercise"])
+
+
+@command("exercises/update", {vol.Required("exercise_id"): str, vol.Required("changes"): dict})
+def _exercise_update(hass, model, msg):
+    return model.update_exercise(msg["exercise_id"], msg["changes"])
+
+
+@command("exercises/usage")
+def _exercise_usage(hass, model, msg):
+    return model.exercise_usage()
+
+
+@command("exercises/merge", {vol.Required("exercise_id"): str, vol.Required("into"): str})
+def _exercise_merge(hass, model, msg):
+    return model.merge_exercise(msg["exercise_id"], msg["into"])
+
+
+@command("exercises/delete", {vol.Required("exercise_id"): str})
+def _exercise_delete(hass, model, msg):
+    return model.delete_exercise(msg["exercise_id"])
+
+
+@command("exercises/schema")
+def _exercise_schema(hass, model, msg):
+    return exercise_schema.schema()
+
+
+@command("workout/muscles", {vol.Optional("days"): vol.Any(None, vol.All(int, vol.Range(min=1, max=365)))})
+def _workout_muscles(hass, model, msg):
+    return model.muscles_worked(msg.get("days"))
 
 
 @command("exercises/history", {vol.Required("exercise_id"): str})

@@ -18,6 +18,8 @@ from typing import Any, Callable
 from .calculations import (FAT_PCT_HIGH, FAT_PCT_LOW, LB_PER_KG, calculate_energy, estimated_1rm,
                            split_macros, workout_calories)
 from .const import MEALS, SET_TYPES, VITAL_TYPES
+from .exercise_schema import (KINDS, MEASURES, MUSCLES, REGIONS, STRENGTH_KINDS, migrate_custom,
+                              normalize_kind, normalize_measure, parse_muscles, region_for)
 
 RECENT_FOODS_MAX = 40
 DEFAULT_REST_S = 120
@@ -72,6 +74,14 @@ LIFT_WINDOW_DAYS = 28      # average training time over the last 4 weeks
 LIFT_MAX_SESSION_H = 3.0   # cap forgotten-to-finish workouts
 STEPS_MIN_DAYS = 3  # need this many tracked days before replacing the typed-in average
 COUNTED_SET_TYPES = {"working", "failure", "drop"}  # warm-ups never count toward records
+# Negatives (lowering only) are real work, so they count as sets and volume, but they'd
+# inflate weight records and the estimated 1RM, so records skip them.
+WORK_SET_TYPES = COUNTED_SET_TYPES | {"negative"}
+DATA_SCHEMA = 3                 # 2 = 1.4.5: exercises carry muscle tags, kind and measure
+                                # 3 = chest split into upper and lower chest
+# Muscles worked this week: working sets per muscle → heat level 0-4.
+# 10+ hard sets a week is the usual minimum for growth, so that's the top level.
+MUSCLE_LEVELS = (1, 4, 7, 10)
 
 
 def new_id() -> str:
@@ -88,6 +98,7 @@ def empty_data(profile: dict) -> dict:
         "workouts": [],
         "templates": [],
         "custom_exercises": [],
+        "exercise_prefs": {},  # exercise id -> {"measure": ...}: your unit for a library exercise
         "active_workout": None,
         "steps_log": {},  # "YYYY-MM-DD" -> steps that day (from the Companion app sensor)
         "water_log": {},  # "YYYY-MM-DD" -> fluid ounces drunk that day
@@ -116,6 +127,22 @@ class HealthModel:
         self._emit_cb = emit
         for key, default in empty_data({}).items():
             self.data.setdefault(key, copy.deepcopy(default))
+        self._lib_checked: list | None = None  # library list last checked for missing ids
+        if self.data.get("schema", 1) < DATA_SCHEMA:
+            self._migrate()
+
+    def _migrate(self) -> None:
+        """Upgrade stored data from an older version. Safe to run more than once."""
+        if self.data.get("schema", 1) < 2:
+            # 1.4.5: custom exercises get muscle tags (guessed from the old muscle group where
+            # that's safe, otherwise flagged for you to fill in), and the new kinds.
+            self.data["custom_exercises"] = [migrate_custom(e) for e in self.data["custom_exercises"]]
+        if self.data.get("schema", 1) < 3:
+            # The old "chest" tag becomes upper and lower chest.
+            for e in self.data["custom_exercises"]:
+                e["muscles"] = parse_muscles(e.get("muscles"))[0]
+        self.data["schema"] = DATA_SCHEMA
+        self._changed()
 
     # ------------------------------------------------------------------ utils
     def today(self) -> str:
@@ -798,7 +825,47 @@ class HealthModel:
 
     # -------------------------------------------------------------- exercises
     def exercises(self) -> list[dict]:
-        return list(self._library()) + self.data["custom_exercises"]
+        library = self._library()
+        if library is not self._lib_checked:  # loaded, or exercises.json changed on disk
+            self._lib_checked = library
+            self._adopt_orphans(library)
+        prefs = self.data["exercise_prefs"]
+        lib = [{**e, **prefs[e["id"]]} if e["id"] in prefs else e for e in library]
+        return lib + self.data["custom_exercises"]
+
+    def _adopt_orphans(self, library: list[dict]) -> None:
+        """A built-in exercise that was renamed or removed from exercises.json leaves logged
+        workouts pointing at an id nothing knows. Each such id becomes one of your own
+        exercises (same id, so history keeps working), flagged so you can merge it into its
+        replacement from Settings. If the id comes back to the library, the stand-in goes."""
+        if not library:
+            return  # library missing or unreadable: don't orphan everything
+        known = {e["id"] for e in library}
+        customs = self.data["custom_exercises"]
+        before = len(customs)
+        customs[:] = [e for e in customs if not (e.get("orphaned") and e["id"] in known)]
+        changed = len(customs) != before
+        have = known | {e["id"] for e in customs}
+        sets_by_id: dict[str, list[dict]] = {}
+        for w in [*self.data["workouts"], *self.data["templates"], *([self.data["active_workout"]] if self.data["active_workout"] else [])]:
+            for ex in w["exercises"]:
+                if ex["exercise_id"] not in have:
+                    sets_by_id.setdefault(ex["exercise_id"], []).extend(ex.get("sets") or [])
+        for ex_id, sets in sets_by_id.items():
+            if any(x.get("distance_m") or x.get("count") for x in sets):
+                kind = "cardio"
+            elif sets and all(x.get("duration_s") and not x.get("reps") for x in sets):
+                kind = "duration"
+            else:
+                kind = "weight_reps"
+            item = migrate_custom({
+                "id": ex_id, "name": re.sub(r"[_\-]+", " ", ex_id).strip().title(), "muscle": "Other",
+                "equipment": "Other", "kind": kind, "tier": 3, "instructions": [], "demo_url": None, "custom": True,
+            })
+            customs.append({**item, "orphaned": True, "needs_review": True})
+            changed = True
+        if changed:
+            self._changed()
 
     def exercise(self, exercise_id: str) -> dict | None:
         return next((e for e in self.exercises() if e["id"] == exercise_id), None)
@@ -835,6 +902,7 @@ class HealthModel:
         if not ex:
             raise ValidationError(f"No exercise matches \"{query}\"")
         since = (self._now() - timedelta(days=days)).isoformat()[:10] if days else None
+        assisted = ex.get("kind") == "assisted_reps"
         points = []
         for w in sorted(self.data["workouts"], key=lambda w: w["started_at"]):
             if since and w["started_at"][:10] < since:
@@ -845,36 +913,181 @@ class HealthModel:
                 sets = [s for s in e["sets"] if s.get("type") in COUNTED_SET_TYPES]
                 if not sets:
                     continue
+                load = lambda x: self.effective_load(ex, x, w["started_at"]) or 0 if assisted else x.get("weight") or 0
                 points.append({
                     "date": w["started_at"], "workout_id": w["id"], "sets": len(sets),
-                    "e1rm": round(max((estimated_1rm(s.get("weight") or 0, s.get("reps") or 0) for s in sets), default=0), 2),
+                    "e1rm": round(max((estimated_1rm(load(x), x.get("reps") or 0) for x in sets), default=0), 2),
                     "weight": max((s.get("weight") or 0 for s in sets), default=0),
                     "reps": max((s.get("reps") or 0 for s in sets), default=0),
                     "volume": round(sum((s.get("weight") or 0) * (s.get("reps") or 0) for s in sets), 1),
                     "duration_s": max((s.get("duration_s") or 0 for s in sets), default=0),
                     "distance_m": max((s.get("distance_m") or 0 for s in sets), default=0),
+                    "count": max((s.get("count") or 0 for s in sets), default=0),
+                    "assist": min((s.get("weight") or 0 for s in sets), default=0) if assisted else None,
                 })
-        return {"exercise": {"id": ex["id"], "name": ex["name"], "kind": ex.get("kind", "weight_reps")},
+        return {"exercise": {"id": ex["id"], "name": ex["name"], "kind": ex.get("kind", "weight_reps"),
+                             "measure": ex.get("measure")},
                 "days": days, "units": self.profile.get("units", "imperial"), "points": points}
 
-    def add_exercise(self, ex: dict) -> dict:
-        name = (ex.get("name") or "").strip()
+    def _clean_exercise(self, ex: dict, base: dict | None = None, quick: bool = False) -> dict:
+        """Check and tidy an exercise from the panel. Tags must come from exercise_schema.MUSCLES
+        (aliases are fine). Strength exercises need at least one muscle, except when made in a
+        hurry mid-workout (quick): those are flagged so you can finish them in Settings."""
+        base = base or {}
+        name = (ex.get("name", base.get("name")) or "").strip()
         if not name:
             raise ValidationError("Exercise name is required")
-        item = {
-            "id": f"custom_{new_id()}",
+        kind = ex.get("kind", base.get("kind"))
+        if kind not in KINDS and kind not in ("distance", None):
+            raise ValidationError(f"Unknown exercise type: {kind}")
+        kind = normalize_kind(kind)
+        muscles, unknown = parse_muscles(ex["muscles"] if "muscles" in ex else base.get("muscles"))
+        if unknown:
+            raise ValidationError(f"Unknown muscle: {', '.join(unknown)}")
+        if kind in STRENGTH_KINDS and not muscles and not quick:
+            raise ValidationError("Pick at least one muscle")
+        measure = ex.get("measure", base.get("measure"))
+        if kind == "cardio" and measure not in (None, "") and measure not in MEASURES:
+            raise ValidationError(f"Unknown unit: {measure}")
+        tier = ex.get("tier", base.get("tier"))
+        group = ex.get("muscle", base.get("muscle"))
+        return {
             "name": name,
-            "muscle": ex.get("muscle") or "Other",
-            "equipment": ex.get("equipment") or "Other",
-            "kind": ex.get("kind") or "weight_reps",
-            "tier": int(ex["tier"]) if ex.get("tier") in (1, 2, 3, 4, "1", "2", "3", "4") else 3,
-            "instructions": [],
-            "demo_url": None,
-            "custom": True,
+            "muscle": region_for(muscles, kind, group if group in REGIONS else None),
+            "muscles": muscles,
+            "equipment": (ex.get("equipment", base.get("equipment")) or "Other").strip() or "Other",
+            "kind": kind,
+            "measure": normalize_measure(measure or None, kind),
+            "tier": int(tier) if tier in (1, 2, 3, 4, "1", "2", "3", "4") else 3,
+            "needs_review": kind in STRENGTH_KINDS and not muscles,
         }
+
+    def add_exercise(self, ex: dict) -> dict:
+        item = {"id": f"custom_{new_id()}", **self._clean_exercise(ex, quick=True),
+                "instructions": [], "demo_url": None, "custom": True}
         self.data["custom_exercises"].append(item)
         self._changed()
         return item
+
+    def update_exercise(self, exercise_id: str, changes: dict) -> dict:
+        """Edit one of your custom exercises. For a built-in exercise, only the cardio unit can
+        change (kept as your preference, so library updates still apply)."""
+        custom = next((e for e in self.data["custom_exercises"] if e["id"] == exercise_id), None)
+        if custom:
+            custom.update(self._clean_exercise(changes, custom))
+            custom.pop("orphaned", None)  # edited: it's yours now, not a stand-in
+            self._changed()
+            return custom
+        ex = self.exercise(exercise_id)
+        if not ex:
+            raise ValidationError("Exercise not found")
+        if set(changes) - {"measure"}:
+            raise ValidationError("Built-in exercises can only change their unit")
+        if ex.get("kind") != "cardio" or changes.get("measure") not in MEASURES:
+            raise ValidationError("Pick a unit for a cardio exercise")
+        self.data["exercise_prefs"][exercise_id] = {"measure": changes["measure"]}
+        self._changed()
+        return self.exercise(exercise_id)
+
+    def _custom(self, exercise_id: str) -> dict:
+        ex = next((e for e in self.data["custom_exercises"] if e["id"] == exercise_id), None)
+        if not ex:
+            raise ValidationError("Only your own exercises can be merged or deleted")
+        return ex
+
+    def exercise_usage(self) -> dict:
+        """For each of your exercises: how many workouts and templates use it."""
+        out = {e["id"]: {"workouts": 0, "templates": 0} for e in self.data["custom_exercises"]}
+        for w in self.data["workouts"]:
+            for ex_id in {e["exercise_id"] for e in w["exercises"]}:
+                if ex_id in out:
+                    out[ex_id]["workouts"] += 1
+        for t in self.data["templates"]:
+            for ex_id in {e["exercise_id"] for e in t["exercises"]}:
+                if ex_id in out:
+                    out[ex_id]["templates"] += 1
+        return out
+
+    def merge_exercise(self, source_id: str, target_id: str) -> dict:
+        """Fold one of your exercises into another (built-in or yours): its history, templates
+        and current-workout entries move over, then it's deleted. For an import that didn't
+        match, or two exercises that are really the same."""
+        src = self._custom(source_id)
+        if source_id == target_id:
+            raise ValidationError("Pick a different exercise to merge into")
+        if not self.exercise(target_id):
+            raise ValidationError("Exercise to merge into not found")
+        moved = 0
+        for w in self.data["workouts"]:
+            hit = False
+            for ex in w["exercises"]:
+                if ex["exercise_id"] == source_id:
+                    ex["exercise_id"] = target_id
+                    hit = True
+            if hit:
+                moved += 1
+                self._summarize(w)
+        tpls = 0
+        for t in self.data["templates"]:
+            for ex in t["exercises"]:
+                if ex["exercise_id"] == source_id:
+                    ex["exercise_id"] = target_id
+                    tpls += 1
+        for ex in (self.data["active_workout"] or {}).get("exercises", []):
+            if ex["exercise_id"] == source_id:
+                ex["exercise_id"] = target_id
+        self.data["custom_exercises"].remove(src)
+        self._changed()
+        return {"workouts": moved, "templates": tpls, "into": target_id}
+
+    def delete_exercise(self, exercise_id: str) -> dict:
+        """Delete one of your exercises and its sets everywhere. A workout left with nothing in
+        it goes too. Not while it's in the workout you're doing."""
+        src = self._custom(exercise_id)
+        if any(e["exercise_id"] == exercise_id for e in (self.data["active_workout"] or {}).get("exercises", [])):
+            raise ValidationError("It's in the workout you're doing. Remove it there first.")
+        touched = removed = 0
+        keep = []
+        for w in self.data["workouts"]:
+            left = [e for e in w["exercises"] if e["exercise_id"] != exercise_id]
+            if len(left) == len(w["exercises"]):
+                keep.append(w)
+                continue
+            touched += 1
+            if left:
+                w["exercises"] = left
+                self._summarize(w)
+                keep.append(w)
+            else:
+                removed += 1
+        self.data["workouts"] = keep
+        for t in self.data["templates"]:
+            t["exercises"] = [e for e in t["exercises"] if e["exercise_id"] != exercise_id]
+        self.data["custom_exercises"].remove(src)
+        self._changed()
+        return {"workouts": touched, "workouts_removed": removed}
+
+    def _summarize(self, w: dict) -> None:
+        """Recount a finished workout's sets, volume and calories (records found when it was
+        logged are kept)."""
+        w["summary"] = self.workout_summary(w)
+        lib = {e["id"]: e for e in self.exercises()}
+        cal = workout_calories(w, lib, self.weight_at(w["started_at"]))
+        w["summary"].update({k: v for k, v in cal.items() if k != "by_exercise"})
+        w["summary"]["kcal_by_exercise"] = cal["by_exercise"]
+
+    def effective_load(self, ex: dict | None, s: dict, when: str | None = None) -> float | None:
+        """What was actually lifted in a set, in kg. Bodyweight moves add your body weight to
+        any added weight; assisted machines subtract the help from your body weight (a 180 lb
+        person using 50 lb of assistance lifts 130 lb). None when body weight is unknown."""
+        kind = (ex or {}).get("kind", "weight_reps")
+        w = s.get("weight") or 0
+        if kind not in ("bodyweight_reps", "assisted_reps"):
+            return w
+        bw = self.weight_at(when)
+        if not bw:
+            return None
+        return bw + w if kind == "bodyweight_reps" else max(0.0, bw - w)
 
     # --------------------------------------------------------------- workouts
     @staticmethod
@@ -887,6 +1100,7 @@ class HealthModel:
             "rpe": None,
             "duration_s": prev.get("duration_s") if prev else None,
             "distance_m": prev.get("distance_m") if prev else None,
+            "count": prev.get("count") if prev else None,
             "completed": False,
         }
 
@@ -1040,10 +1254,11 @@ class HealthModel:
             for ex in w["exercises"]:
                 if ex["exercise_id"] not in have:
                     name = names.get(ex["exercise_id"], ex["exercise_id"])
-                    self.data["custom_exercises"].append({
+                    # Strong doesn't say which muscles; the panel asks you to tag these.
+                    self.data["custom_exercises"].append(migrate_custom({
                         "id": ex["exercise_id"], "name": name, "muscle": "Other", "equipment": "Other",
                         "kind": "weight_reps", "tier": 3, "instructions": [], "demo_url": None, "custom": True,
-                    })
+                    }))
                     have.add(ex["exercise_id"])
 
         # Chronological so PRs are judged against what came before each workout.
@@ -1053,17 +1268,7 @@ class HealthModel:
         for i, w in enumerate(everything):
             if w["id"] not in new_ids:
                 continue
-            before = self._best_by_exercise(everything[:i])
-            now = self._best_by_exercise([w])
-            prs = []
-            for ex_id, rec in now.items():
-                prev = before.get(ex_id)
-                if not prev:
-                    continue
-                for key in ("max_weight", "max_e1rm", "max_reps", "max_volume_set"):
-                    if rec[key] and (prev[key] is None or rec[key]["value"] > prev[key]["value"]):
-                        prs.append({"exercise_id": ex_id, "kind": key, "value": rec[key]["value"]})
-            w["prs"] = prs
+            w["prs"] = self._new_prs(self._best_by_exercise(everything[:i]), self._best_by_exercise([w]))
             w["summary"] = self.workout_summary(w)
             cal = workout_calories(w, lib, self.weight_at(w["started_at"]))
             w["summary"].update({k: v for k, v in cal.items() if k != "by_exercise"})
@@ -1096,15 +1301,16 @@ class HealthModel:
             out.append(w)
         return {"total": len(items), "items": out}
 
-    @staticmethod
-    def workout_summary(workout: dict) -> dict:
+    def workout_summary(self, workout: dict) -> dict:
+        """Sets and volume (counting body weight for bodyweight and assisted moves)."""
         volume = 0.0
         sets = 0
         for ex in workout["exercises"]:
+            info = self.exercise(ex["exercise_id"])
             for s in ex["sets"]:
-                if s.get("type") in COUNTED_SET_TYPES:
+                if s.get("type") in WORK_SET_TYPES:
                     sets += 1
-                    volume += (s.get("weight") or 0) * (s.get("reps") or 0)
+                    volume += (self.effective_load(info, s, workout["started_at"]) or 0) * (s.get("reps") or 0)
         duration = None
         if workout.get("ended_at"):
             duration = int((datetime.fromisoformat(workout["ended_at"])
@@ -1119,11 +1325,15 @@ class HealthModel:
     # ---------------------------------------------------------------- records
     def _best_by_exercise(self, workouts: list[dict]) -> dict[str, dict]:
         best: dict[str, dict] = {}
+        lib = {e["id"]: e for e in self.exercises()}
         for w in workouts:
             for ex in w["exercises"]:
+                info = lib.get(ex["exercise_id"])
+                assisted = (info or {}).get("kind") == "assisted_reps"
                 b = best.setdefault(ex["exercise_id"], {
                     "max_weight": None, "max_e1rm": None, "max_reps": None,
                     "max_volume_set": None, "max_duration_s": None, "max_distance_m": None,
+                    "max_count": None, "min_assist": None,
                 })
                 for s in ex["sets"]:
                     if s.get("type") not in COUNTED_SET_TYPES:
@@ -1131,17 +1341,43 @@ class HealthModel:
                     wt, reps = s.get("weight") or 0, s.get("reps") or 0
                     ctx = {"workout_id": w["id"], "date": w["started_at"], "weight": wt, "reps": reps}
 
-                    def bump(key: str, value: float) -> None:
-                        if value and (b[key] is None or value > b[key]["value"]):
+                    def bump(key: str, value: float, lower: bool = False) -> None:
+                        if value is None or (not value and not lower):
+                            return
+                        if b[key] is None or (value < b[key]["value"] if lower else value > b[key]["value"]):
                             b[key] = {**ctx, "value": round(value, 2)}
 
-                    bump("max_weight", wt)
-                    bump("max_e1rm", estimated_1rm(wt, reps))
+                    if assisted:
+                        # Less help is the record; e1RM and best set use what you really lifted.
+                        load = self.effective_load(info, s, w["started_at"]) or 0
+                        if reps and s.get("weight") is not None:
+                            bump("min_assist", wt, lower=True)
+                        bump("max_e1rm", estimated_1rm(load, reps))
+                        bump("max_volume_set", load * reps)
+                    else:
+                        bump("max_weight", wt)
+                        bump("max_e1rm", estimated_1rm(wt, reps))
+                        bump("max_volume_set", wt * reps)
                     bump("max_reps", reps)
-                    bump("max_volume_set", wt * reps)
                     bump("max_duration_s", s.get("duration_s") or 0)
                     bump("max_distance_m", s.get("distance_m") or 0)
+                    bump("max_count", s.get("count") or 0)
         return best
+
+    PR_KEYS = ("max_weight", "max_e1rm", "max_reps", "max_volume_set", "max_count", "min_assist")
+
+    def _new_prs(self, before: dict, now: dict) -> list[dict]:
+        prs = []
+        for ex_id, rec in now.items():
+            prev = before.get(ex_id)
+            if not prev:
+                continue  # first time doing an exercise isn't a PR
+            for key in self.PR_KEYS:
+                lower = key == "min_assist"
+                if rec.get(key) and (prev.get(key) is None
+                                     or (rec[key]["value"] < prev[key]["value"] if lower else rec[key]["value"] > prev[key]["value"])):
+                    prs.append({"exercise_id": ex_id, "kind": key, "value": rec[key]["value"]})
+        return prs
 
     def records(self) -> list[dict]:
         out = []
@@ -1152,17 +1388,47 @@ class HealthModel:
         return out
 
     def _detect_prs(self, workout: dict) -> list[dict]:
-        before = self._best_by_exercise(self.data["workouts"])
-        now = self._best_by_exercise([workout])
-        prs = []
-        for ex_id, rec in now.items():
-            prev = before.get(ex_id)
-            if not prev:
-                continue  # first time doing an exercise isn't a PR
-            for key in ("max_weight", "max_e1rm", "max_reps", "max_volume_set"):
-                if rec[key] and (prev[key] is None or rec[key]["value"] > prev[key]["value"]):
-                    prs.append({"exercise_id": ex_id, "kind": key, "value": rec[key]["value"]})
-        return prs
+        return self._new_prs(self._best_by_exercise(self.data["workouts"]), self._best_by_exercise([workout]))
+
+    def muscles_worked(self, days: int | None = None) -> dict:
+        """Working sets per muscle, for the body heat map. By default this week (Monday on,
+        like the weekly workout graph); with days, the last N days. Every muscle tagged on an
+        exercise gets one set per working set (warm-ups don't count). Includes sets already
+        ticked off in a workout that's still going.
+
+        level: 0 untouched · 1 = 1-3 sets · 2 = 4-6 · 3 = 7-9 · 4 = 10 or more."""
+        today = self._now().date()
+        start = today - timedelta(days=days - 1) if days else today - timedelta(days=today.weekday())
+        lib = {e["id"]: e for e in self.exercises()}
+        workouts = [w for w in self.data["workouts"] if w["started_at"][:10] >= start.isoformat()]
+        if self.data["active_workout"]:
+            workouts.append(self.data["active_workout"])
+        sets = {m: 0 for m in MUSCLES}
+        by_ex: dict[str, dict[str, int]] = {m: {} for m in MUSCLES}
+        for w in workouts:
+            for ex in w["exercises"]:
+                info = lib.get(ex["exercise_id"]) or {}
+                n = sum(1 for x in ex["sets"] if x.get("type") in WORK_SET_TYPES and x.get("completed", True))
+                for m in info.get("muscles") or []:
+                    if m in sets and n:
+                        sets[m] += n
+                        by_ex[m][info.get("name", ex["exercise_id"])] = by_ex[m].get(info.get("name", ex["exercise_id"]), 0) + n
+
+        def level(n: int) -> int:
+            return sum(1 for t in MUSCLE_LEVELS if n >= t)
+
+        return {
+            "start": start.isoformat(),
+            "muscles": [{"id": m, "label": MUSCLES[m]["label"], "view": MUSCLES[m]["view"], "sets": sets[m],
+                         "level": level(sets[m]),
+                         "exercises": [{"name": k, "sets": v} for k, v in sorted(by_ex[m].items(), key=lambda kv: -kv[1])]}
+                        for m in MUSCLES],
+            "levels": list(MUSCLE_LEVELS),
+            "untagged": sorted({(lib.get(ex["exercise_id"]) or {}).get("name", ex["exercise_id"])
+                                for w in workouts for ex in w["exercises"]
+                                if not (lib.get(ex["exercise_id"]) or {}).get("muscles")
+                                and (lib.get(ex["exercise_id"]) or {}).get("kind", "weight_reps") in STRENGTH_KINDS}),
+        }
 
     def last_info(self, exercise_id: str) -> dict:
         sets = self.last_performance(exercise_id)
@@ -1211,7 +1477,7 @@ class HealthModel:
         sets = self.last_performance(exercise_id) if sets is None else sets
         ex = self.exercise(exercise_id) or {}
         kind = ex.get("kind", "weight_reps")
-        if kind not in ("weight_reps", "bodyweight_reps"):
+        if kind not in STRENGTH_KINDS:
             return None
         work = [s for s in sets if s.get("type") == "working" and (s.get("reps") or s.get("weight"))]
         rated = [s for s in work if s.get("rpe") is not None]
@@ -1230,7 +1496,7 @@ class HealthModel:
         name = f'{exercise_id} {ex.get("name", "")}'.lower()
         if kind == "bodyweight_reps":
             mode = "reps"
-        elif "assisted" in name:
+        elif kind == "assisted_reps" or "assisted" in name:
             mode = "assist"
         elif ex.get("tier") == 4:
             mode = "reps"

@@ -296,7 +296,7 @@ def parse_strong_csv(text: str, library: list[dict], *, units: str = "imperial",
             "reps": int(reps) if reps else None,
             "rpe": rpe if rpe and 1 <= rpe <= 10 else None,
             "duration_s": int(secs) if secs else None,
-            "distance_m": round(to_m(dist), 1) if dist and kind == "distance" else None,
+            "distance_m": round(to_m(dist), 1) if dist and kind in ("distance", "cardio") else None,
             "completed": True,
             **({"note": row["Notes"].strip()} if row.get("Notes") else {}),
         })

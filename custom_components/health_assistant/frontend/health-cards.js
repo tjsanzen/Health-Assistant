@@ -9,10 +9,12 @@
  *   type: custom:health-assistant-exercise-progress → one exercise over time
  *       exercise_name: bench_press    (id or name; the closest match is used)
  *       time: 30                      (days, or all_time — the default)
- *       metric: e1rm                  (optional: e1rm, weight, volume, reps, duration_s, distance_m)
+ *       metric: e1rm                  (optional: e1rm, weight, volume, reps, duration_s, distance_m, count)
  *   type: custom:health-assistant-workout-total  → all-time workout count
  *   type: custom:health-assistant-workout-weeks  → workouts per week as bars with your goal line
  *       weeks: 6                      (optional, 1-52)
+ *   type: custom:health-assistant-muscles  → body map shaded by working sets per muscle
+ *       days: 7                       (optional; default is this week, Monday on)
  *
  * Optional on every card:  profile: Anna   (profile name or id; default = your linked profile)
  * Loaded automatically on every dashboard by the integration — no resource to add.
@@ -714,7 +716,14 @@ const METRICS = {
   reps: { label: "Most reps" },
   duration_s: { label: "Longest" },
   distance_m: { label: "Farthest" },
+  count: { label: "Most" },
 };
+/* A cardio exercise's unit: distance (stored in meters) or a count such as floors. */
+const DIST_M = { mi: 1609.344, km: 1000, yd: 0.9144, m: 1 };
+function cardioUnit(measure, imp) {
+  const id = measure === "auto" || !measure ? (imp ? "mi" : "km") : measure === "auto_short" ? (imp ? "yd" : "m") : measure;
+  return { id, dist: DIST_M[id] || null };
+}
 class ExerciseProgressCard extends HACard {
   static getStubConfig() { return { exercise_name: "bench_press", time: 30 }; }
   get refreshEvery() { return 15 * 60 * 1000; }
@@ -754,14 +763,20 @@ class ExerciseProgressCard extends HACard {
     let body = this._error ? `<div class="err">${esc(this._error)}</div>` : `<div class="muted small">Loading…</div>`;
     if (d && !this._error) {
       const kind = d.exercise.kind || "weight_reps";
-      const metric = cfg.metric && METRICS[cfg.metric] ? cfg.metric
-        : kind === "duration" ? "duration_s" : kind === "distance" ? "distance_m" : kind === "weight_reps" ? "e1rm" : "reps";
       const imp = d.units !== "metric";
+      const cu = cardioUnit(d.exercise.measure, imp);
+      const cardio = kind === "cardio" || kind === "distance";
+      const metric = cfg.metric && METRICS[cfg.metric] ? cfg.metric
+        : kind === "duration" || (cardio && cu.id === "none") ? "duration_s"
+        : cardio ? (cu.dist ? "distance_m" : "count")
+        : kind === "weight_reps" || kind === "assisted_reps" ? "e1rm" : "reps";
       // Values are converted to display units first, so the chart's axis and labels agree.
-      const conv = (v) => metric === "distance_m" ? (imp ? v / 1609.344 : v / 1000)
-        : metric === "duration_s" || metric === "reps" ? v : imp ? v * LB : v;
-      const fmt = (v) => metric === "duration_s" ? `${Math.floor(v / 60)}:${pad(Math.round(v % 60))}`
-        : metric === "distance_m" ? `${r1(v)} ${imp ? "mi" : "km"}`
+      const conv = (v) => metric === "distance_m" ? v / (cu.dist || (imp ? 1609.344 : 1000))
+        : ["duration_s", "reps", "count"].includes(metric) ? v : imp ? v * LB : v;
+      const dur = (v) => { v = Math.round(v); const h = Math.floor(v / 3600), m = Math.floor((v % 3600) / 60); return h ? `${h}:${pad(m)}:${pad(v % 60)}` : `${m}:${pad(v % 60)}`; };
+      const fmt = (v) => metric === "duration_s" ? dur(v)
+        : metric === "distance_m" ? `${cu.dist && cu.dist < 1000 ? r0(v) : r1(v)} ${cu.dist ? cu.id : imp ? "mi" : "km"}`
+        : metric === "count" ? `${r0(v)} ${cu.id}`
         : metric === "reps" ? `${r0(v)} reps`
         : `${metric === "volume" ? r0(v) : r1(v)} ${imp ? "lb" : "kg"}`;
       const pts = d.points.map((p) => ({ t: new Date(p.date).getTime(), v: conv(p[metric] || 0), p })).filter((p) => p.v > 0);
@@ -883,6 +898,57 @@ class WorkoutWeeksCard extends HACard {
   }
 }
 
+/* Muscle map: same helpers as health-panel.js. frontend/muscles.svg tags each muscle with
+   data-muscle; colours come from CSS by level (0 none · 1 = 1-3 sets · … · 4 = 10+). */
+let musclesSvg;
+const loadMusclesSvg = () => (musclesSvg ||= fetch("/health_assistant_static/muscles.svg")
+  .then((r) => (r.ok ? r.text() : "")).catch(() => ""));
+function muscleMapHtml(svg, data) {
+  if (!svg) return "";
+  const by = Object.fromEntries((data?.muscles || []).map((m) => [m.id, m]));
+  return svg.replace(/<\?xml[^>]*>/, "")
+    .replace("<svg ", `<svg class="musclemap" role="img" aria-label="Muscles worked" `)
+    .replace(/data-muscle="([a-z_]+)"([^>]*)>\s*(?:<title>[^<]*<\/title>)?/g, (_, id, rest) => {
+      const m = by[id];
+      return `data-muscle="${id}" data-level="${m?.level ?? 0}"${rest}><title>${m ? `${m.label}: ${m.sets} set${m.sets === 1 ? "" : "s"}` : id}</title>`;
+    });
+}
+const MUSCLE_CSS = `
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .musclemap { display:block; width:100%; height:auto; max-height:320px; margin-top:6px; }
+  .musclemap [data-part="body"] { fill:color-mix(in srgb, var(--primary-text-color, #000) 9%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-muscle], .mkey i { fill:color-mix(in srgb, var(--primary-text-color, #000) 17%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-level="1"], .mkey i[data-level="1"] { fill:color-mix(in srgb, var(--hc-accent) 30%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--hc-accent) 30%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-level="2"], .mkey i[data-level="2"] { fill:color-mix(in srgb, var(--hc-accent) 55%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--hc-accent) 55%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-level="3"], .mkey i[data-level="3"] { fill:color-mix(in srgb, var(--hc-accent) 78%, var(--ha-card-background, var(--card-background-color, #fff))); background:color-mix(in srgb, var(--hc-accent) 78%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--hc-accent); background:var(--hc-accent); }
+  .mkey { display:flex; align-items:center; gap:3px; font-size:.7rem; color:var(--hc-muted); }
+  .mkey i { width:12px; height:8px; border-radius:2px; } .mkey span { margin:0 3px; }
+`;
+
+class MuscleMapCard extends HACard {
+  static getStubConfig() { return {}; }
+  get refreshEvery() { return 10 * 60 * 1000; }
+  getCardSize() { return 5; }
+  getGridOptions() { return { columns: 6, rows: 5, min_columns: 4, min_rows: 3 }; }
+  async refresh() {
+    const days = parseInt(this._config.days, 10);
+    try {
+      [this._d, this._svg] = await Promise.all([this.ws("workout/muscles", days > 0 ? { days: Math.min(365, days) } : {}), loadMusclesSvg()]);
+      this._error = this._svg ? null : "muscles.svg is missing from the integration's frontend folder";
+    } catch (e) { this._error = e.message || String(e); }
+    this.render();
+  }
+  render() {
+    const days = parseInt(this._config.days, 10);
+    const title = this._config.title || (days > 0 ? `Muscles, last ${days} days` : "Muscles this week");
+    this.shadowRoot.innerHTML = `<style>${BASE_CSS}${NUTRI_CSS}${MUSCLE_CSS}</style>
+      <ha-card><div class="top"><div class="title">${esc(title)}</div><div class="mkey" aria-hidden="true"><span>1</span><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>10+ sets</span></div></div>
+        ${this._error ? `<div class="err">${esc(this._error)}</div>` : this._d ? muscleMapHtml(this._svg, this._d) : `<div class="muted small">Loading…</div>`}
+      </ha-card>`;
+  }
+}
+
 const define = (name, cls) => { if (!customElements.get(name)) customElements.define(name, cls); };
 define("health-assistant-lift-calendar", LiftCalendarCard);
 define("health-assistant-calorie-gauge", CalorieGaugeCard);
@@ -894,6 +960,7 @@ define("health-assistant-calorie-history", CalorieHistoryCard);
 define("health-assistant-exercise-progress", ExerciseProgressCard);
 define("health-assistant-workout-total", WorkoutTotalCard);
 define("health-assistant-workout-weeks", WorkoutWeeksCard);
+define("health-assistant-muscles", MuscleMapCard);
 
 window.customCards = window.customCards || [];
 const add = (type, name, description) => { if (!window.customCards.some((c) => c.type === type)) window.customCards.push({ type, name, description, preview: true, documentationURL: "https://github.com/tjsanzen/health-assistant" }); };
@@ -906,4 +973,5 @@ add("health-assistant-calorie-history", "Health Assistant: Last 14 days", "Daily
 add("health-assistant-exercise-progress", "Health Assistant: Exercise progress", "A graph of one exercise over time, e.g. exercise_name: bench_press, time: 30.");
 add("health-assistant-workout-total", "Health Assistant: Total workouts", "Your all-time workout count.");
 add("health-assistant-workout-weeks", "Health Assistant: Workouts per week", "Bars for each of the last 6 weeks, with your weekly goal as a dashed line.");
+add("health-assistant-muscles", "Health Assistant: Muscles worked", "A body map shaded by how many working sets each muscle got this week.");
 })();

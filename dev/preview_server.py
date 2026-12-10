@@ -26,7 +26,7 @@ DATA_FILE = os.path.join(HERE, "dev_data.json")
 pkg = types.ModuleType("hp")
 pkg.__path__ = [PKG]
 sys.modules["hp"] = pkg
-for name in ("const", "calculations", "library", "model", "food_db", "strong_import", "programs"):
+for name in ("const", "calculations", "exercise_schema", "library", "model", "food_db", "strong_import", "programs", "lessons"):
     spec = importlib.util.spec_from_file_location(f"hp.{name}", os.path.join(PKG, f"{name}.py"))
     mod = importlib.util.module_from_spec(spec)
     sys.modules[f"hp.{name}"] = mod
@@ -159,6 +159,15 @@ C = {
                                 tz=datetime.now().astimezone().tzinfo), dry_run=dry_run),
     "import/status": lambda m, source="strong": {"count": sum(1 for w in m.data["workouts"] if w.get("source") == source)},
     "import/undo": lambda m, source="strong": {"removed": m.delete_imported(source)},
+    "workout/weeks": lambda m, weeks=6: m.workout_weeks(weeks),
+    "workout/muscles": lambda m, days=None: m.muscles_worked(days),
+    "exercises/schema": lambda m: sys.modules["hp.exercise_schema"].schema(),
+    "exercises/update": lambda m, exercise_id, changes: m.update_exercise(exercise_id, changes),
+    "exercises/usage": lambda m: m.exercise_usage(),
+    "exercises/merge": lambda m, exercise_id, into: m.merge_exercise(exercise_id, into),
+    "exercises/delete": lambda m, exercise_id: m.delete_exercise(exercise_id),
+    "lessons/list": lambda m: sys.modules["hp.lessons"].list_lessons(),
+    "users": lambda m: [],
     "templates/list": lambda m: sorted(m.data["templates"], key=lambda t: t["name"].lower()),
     "templates/save": lambda m, template: m.save_template(template),
     "templates/from_workout": lambda m, workout_id, name=None: m.template_from_workout(workout_id, name),
@@ -176,6 +185,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/", "/index.html"):
             self.path = "/dev/preview.html"
+        elif self.path.startswith("/health_assistant_static/"):
+            self.path = "/custom_components/health_assistant/frontend/" + self.path.split("/", 2)[2]
         elif self.path.startswith("/cards"):
             self.path = "/dev/cards.html"
         return super().do_GET()

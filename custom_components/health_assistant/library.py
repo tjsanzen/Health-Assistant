@@ -7,10 +7,14 @@ exercises.json format — one entry per exercise, keyed by id:
 
     "lateral_raise_cable": {
       "name": "Lateral Raise (Cable)",
-      "muscle": "Shoulders",
-      "secondary": ["Traps"],              # optional
+      "muscle": "Shoulders",               # filter group; optional, defaults to the first muscle's
+      "muscles": "side_delts; traps",      # muscle tags, ; separated (or a list). See
+                                           #   exercise_schema.MUSCLES for the tags and aliases
       "equipment": "Cable",
-      "kind": "weight_reps",               # weight_reps | bodyweight_reps | duration | distance
+      "kind": "weight_reps",               # weight_reps | bodyweight_reps | assisted_reps
+                                           #   | duration | cardio  (old "distance" = cardio)
+      "measure": "m",                      # cardio only: auto | auto_short | mi | km | yd | m
+                                           #   | floors | steps | levels | laps | none
       "tier": 4,                           # calorie tier: 1 heavy multi-joint (7 MET) · 2 compound (5)
                                            #   · 3 machine/supported compound (4) · 4 isolation (3)
       "base_met": 3.0,                     # optional: exact MET instead of the tier (e.g. cardio)
@@ -28,12 +32,13 @@ import logging
 import os
 import threading
 
+from .exercise_schema import normalize_kind, normalize_measure, parse_muscles, region_for
+
 _LOGGER = logging.getLogger(__name__)
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 EXERCISES_FILE = os.path.join(DATA_DIR, "exercises", "exercises.json")
 DEMOS_DIR = os.path.join(DATA_DIR, "demos")
-KINDS = {"weight_reps", "bodyweight_reps", "duration", "distance"}
 
 
 class ExerciseLibrary:
@@ -92,14 +97,18 @@ class ExerciseLibrary:
             if isinstance(instructions, str):
                 instructions = [instructions]
             demo = e.get("demo") or f"{ex_id}.gif"
-            kind = e.get("kind", "weight_reps")
+            kind = normalize_kind(e.get("kind"))
+            muscles, unknown = parse_muscles(e.get("muscles"))
+            if unknown:
+                _LOGGER.warning("Exercise %s: unknown muscle tag(s) %s", ex_id, ", ".join(unknown))
             items.append({
                 "id": ex_id,
                 "name": e["name"],
-                "muscle": e.get("muscle") or "Other",
-                "secondary": e.get("secondary") or [],
+                "muscle": region_for(muscles, kind, e.get("muscle")),
+                "muscles": muscles,
                 "equipment": e.get("equipment") or "Other",
-                "kind": kind if kind in KINDS else "weight_reps",
+                "kind": kind,
+                "measure": normalize_measure(e.get("measure"), kind),
                 "tier": e.get("tier"),
                 "base_met": e.get("base_met"),
                 "instructions": instructions,

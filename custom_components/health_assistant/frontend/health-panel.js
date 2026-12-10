@@ -25,6 +25,7 @@ const SET_TYPES = {
   warmup: { label: "Warm-up", short: "W", cls: "warm" },
   drop: { label: "Drop set", short: "D", cls: "drop" },
   failure: { label: "Failure", short: "F", cls: "fail" },
+  negative: { label: "Negatives", short: "N", cls: "neg" },
 };
 const EFFORT = [
   [10, "Maximum effort", "Couldn't have done another rep"],
@@ -50,6 +51,7 @@ const VITALS = {
 const PR_LABELS = {
   max_weight: "Heaviest weight", max_e1rm: "Best est. 1RM",
   max_reps: "Most reps", max_volume_set: "Best set volume",
+  max_count: "New best", min_assist: "Least assistance",
 };
 
 /* ---------------------------------------------------------------- helpers */
@@ -130,6 +132,23 @@ const pad = (n) => String(n).padStart(2, "0");
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return localDate(d); };
 const fmtDur = (s) => { if (s == null) return "–"; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
+/** Time typed into a set: "1:05:30" or "25:00", or digits filled from the right like a
+    stopwatch ("130" = 1:30, "13000" = 1:30:00), so the number pad works without a colon key. */
+const parseTime = (v) => {
+  v = String(v ?? "").trim();
+  if (!v) return null;
+  const parts = v.includes(":") ? v.split(":").map((x) => Number(x || 0))
+    : (() => { const d = v.replace(/\D/g, "").slice(-6).padStart(6, "0"); return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].map(Number); })();
+  if (parts.some((n) => isNaN(n))) return null;
+  return parts.reduce((t, n) => t * 60 + n, 0);
+};
+/* The one "Type" menu when adding an exercise mid-workout: [label, kind, equipment]. */
+const QUICK_TYPES = [["Machine", "weight_reps", "Machine"], ["Barbell", "weight_reps", "Barbell"], ["Dumbbell", "weight_reps", "Dumbbell"],
+  ["Cable", "weight_reps", "Cable"], ["Kettlebell", "weight_reps", "Kettlebell"], ["Band", "weight_reps", "Band"],
+  ["Bodyweight", "bodyweight_reps", "Bodyweight"], ["Assisted machine", "assisted_reps", "Machine"],
+  ["Timed hold (plank, hang)", "duration", "Bodyweight"], ["Cardio", "cardio", "Machine"], ["Other", "weight_reps", "Other"]];
+const isCardio = (kind) => kind === "cardio" || kind === "distance";
+const fmtNum = (v) => (v == null ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 }));
 const fmtRest = (s) => (!s ? "Off" : s % 60 ? fmtDur(s) : `${s / 60} min`);
 const fmtDate = (iso, opts = { weekday: "short", month: "short", day: "numeric" }) => new Date(iso).toLocaleDateString(undefined, opts);
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -149,6 +168,19 @@ class Units {
   get d() { return this.imp ? "mi" : "km"; }
   dOut(m) { return m == null ? null : Math.round((this.imp ? m / MI_M : m / 1000) * 100) / 100; }
   dIn(v) { return v == null || v === "" ? null : Number(v) * (this.imp ? MI_M : 1000); }
+  /** How a cardio exercise is measured: { type: "distance" | "count" | "none", unit, out, in }.
+      Distances are stored in meters and shown in the exercise's unit. */
+  measure(ex) {
+    const m = ex?.measure || (ex?.kind === "distance" ? "auto" : "none");
+    const id = m === "auto" ? (this.imp ? "mi" : "km") : m === "auto_short" ? (this.imp ? "yd" : "m") : m;
+    const f = { mi: MI_M, km: 1000, yd: 0.9144, m: 1 }[id];
+    if (f) {
+      const dp = f >= 1000 ? 100 : 1; // miles and km to 2 decimals, yards and meters whole
+      return { type: "distance", unit: id, out: (v) => (v == null ? null : Math.round((v / f) * dp) / dp), in: (v) => (v === "" || v == null ? null : Number(v) * f) };
+    }
+    if (id === "none") return { type: "none", unit: "" };
+    return { type: "count", unit: id, out: (v) => v, in: (v) => (v === "" || v == null ? null : Math.round(Number(v))) };
+  }
 }
 
 /* Nutrient maths for a food + portion. */
@@ -222,10 +254,29 @@ function weeklyBarsHtml(data) {
   return `${key}<div class="wbars"><div class="wplot">${line}${cols}</div></div>${foot}`;
 }
 
+/* ---- Muscle map: frontend/muscles.svg, each muscle shaded by working sets this week.
+   The graphic carries data-muscle="<tag>" on each muscle group; the colours come from CSS.
+   health-cards.js has a copy of these two helpers. */
+let musclesSvg;
+const loadMusclesSvg = () => (musclesSvg ||= fetch("/health_assistant_static/muscles.svg")
+  .then((r) => (r.ok ? r.text() : "")).catch(() => ""));
+function muscleMapHtml(svg, data, { tap = false, sel = null } = {}) {
+  if (!svg) return "";
+  const by = Object.fromEntries((data?.muscles || []).map((m) => [m.id, m]));
+  return svg.replace(/<\?xml[^>]*>/, "")
+    .replace("<svg ", `<svg class="musclemap" role="img" aria-label="Muscles worked" `)
+    .replace(/data-muscle="([a-z_]+)"([^>]*)>\s*(?:<title>[^<]*<\/title>)?/g, (_, id, rest) => {
+      const m = by[id];
+      const tip = m ? `${m.label}: ${m.sets} set${m.sets === 1 ? "" : "s"}` : id;
+      return `data-muscle="${id}" data-level="${m?.level ?? 0}"${id === sel ? ' class="sel"' : ""}${tap ? ` data-action="muscleTap" data-m="${id}"` : ""}${rest}><title>${tip}</title>`;
+    });
+}
+const MUSCLE_KEY = `<div class="mkey" aria-hidden="true"><span>1</span><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>10+ sets</span></div>`;
+
 const prCount = (w) => new Set((w.prs || []).map((p) => p.exercise_id)).size;
 function blankSet(type = "working", prev) {
   return { id: rid(), type, weight: prev?.weight ?? null, reps: prev?.reps ?? null, rpe: null,
-    duration_s: prev?.duration_s ?? null, distance_m: prev?.distance_m ?? null, completed: false };
+    duration_s: prev?.duration_s ?? null, distance_m: prev?.distance_m ?? null, count: prev?.count ?? null, completed: false };
 }
 
 /* ================================================================== panel */
@@ -308,11 +359,11 @@ class HealthAssistantPanel extends HTMLElement {
   }
 
   async _loadAll() {
-    const [overview, exercises, templates, active] = await Promise.all([
+    const [overview, exercises, templates, active, schema] = await Promise.all([
       this.ws("overview", { date: this._s.day }), this.ws("exercises/list"),
-      this.ws("templates/list"), this.ws("workout/active"),
+      this.ws("templates/list"), this.ws("workout/active"), this.ws("exercises/schema"),
     ]);
-    Object.assign(this._s, { overview, exercises, templates, active, food: overview.today });
+    Object.assign(this._s, { overview, exercises, templates, active, schema, food: overview.today });
     this._exMap = Object.fromEntries(exercises.map((e) => [e.id, e]));
     this._units = new Units(overview.profile.units);
     if (active) await this._loadLast(active.exercises.map((e) => e.exercise_id));
@@ -324,7 +375,9 @@ class HealthAssistantPanel extends HTMLElement {
     if (s.tab === "learn") [s.learn, s.lessons] = await Promise.all([this.ws("learn"), this.ws("lessons/list")]);
     if (s.tab === "workout" && !s.active) {
       s.program = await this.ws("program/next");
-      if (s.historyMode === "workouts") s.weeks = await this.ws("workout/weeks", { weeks: 6 });
+      if (s.historyMode === "workouts") {
+        [s.weeks, s.muscles, s.musclesSvg] = await Promise.all([this.ws("workout/weeks", { weeks: 6 }), this.ws("workout/muscles"), loadMusclesSvg()]);
+      }
       if (s.historyMode === "workouts" && !s.workouts) {
         const res = await this.ws("workout/list", { offset: 0, limit: 20 });
         s.workouts = res.items; s.workoutsTotal = res.total;
@@ -400,7 +453,7 @@ class HealthAssistantPanel extends HTMLElement {
         const field = e.target;
         // Reps: empty the box on tap so a new number doesn't need deleting first. The old
         // number stays visible as a hint and comes back if nothing is typed (see focusout).
-        if (field?.matches?.('input.cell[data-set="reps"]') && field.value !== "" && field.dataset.stash === undefined) {
+        if (field?.matches?.('input.cell[data-set="reps"], input.cell[data-set="time"]') && field.value !== "" && field.dataset.stash === undefined) {
           field.dataset.stash = field.value; field.dataset.ph = field.placeholder;
           field.placeholder = field.value; field.value = "";
         }
@@ -419,6 +472,11 @@ class HealthAssistantPanel extends HTMLElement {
           delete field.dataset.stash; delete field.dataset.ph;
           // Typed then erased: put the old number back in the workout too.
           if (keep) field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        }
+        // Times typed as digits ("130") read back as a clock ("1:30") once you leave the box.
+        if (field?.matches?.('input.cell[data-set="time"]') && field.value !== "") {
+          const t = parseTime(field.value);
+          if (t != null) field.value = fmtDur(t);
         }
         setTimeout(() => this._syncViewport(), 100);
       });
@@ -558,8 +616,14 @@ class HealthAssistantPanel extends HTMLElement {
     const slides = [
       `<section class="cslide totalslide" aria-label="Total workouts">${icon("mdi:trophy-outline")}
         <div class="totalbig">${r0(total)}</div><div class="muted">workout${total === 1 ? "" : "s"} all time</div></section>`,
-      `<section class="cslide" aria-label="Workouts per week"><h3>Workouts per week</h3>${weeklyBarsHtml(wk)}</section>`,
+      `<section class="cslide weekslide" aria-label="Workouts per week"><h3>Workouts per week</h3>${weeklyBarsHtml(wk)}</section>`,
     ];
+    if (s.musclesSvg && s.muscles) {
+      const m = s.muscles.muscles.find((x) => x.id === s.muscleSel);
+      const line = m ? `<b>${esc(m.label)}</b> · ${m.sets} set${m.sets === 1 ? "" : "s"}${m.exercises.length ? `: ${esc(m.exercises.map((e) => e.name).join(", "))}` : ""}` : "";
+      slides.push(`<section class="cslide muscleslide" aria-label="Muscles worked this week"><div class="row between"><h3>Muscles this week</h3>${MUSCLE_KEY}</div>
+        ${muscleMapHtml(s.musclesSvg, s.muscles, { tap: true, sel: s.muscleSel })}<div class="mapsel small">${line}</div></section>`);
+    }
     const idx = s.carouselIdx || 0;
     return `<div class="card carousel" data-carousel>
       <div class="ctrack">${slides.join("")}</div>
@@ -581,11 +645,17 @@ class HealthAssistantPanel extends HTMLElement {
   }
 
   _bestSetText(ex) {
-    const kind = this._exMap[ex.exercise_id]?.kind;
+    const info = this._exMap[ex.exercise_id];
+    const kind = info?.kind;
     const counted = ex.sets.filter((x) => x.type !== "warmup");
     if (!counted.length) return "";
     if (kind === "duration") return fmtDur(Math.max(...counted.map((x) => x.duration_s || 0)));
-    if (kind === "distance") return `${r1(this._units.dOut(Math.max(...counted.map((x) => x.distance_m || 0))))} ${this._units.d}`;
+    if (isCardio(kind)) {
+      const ms = this._units.measure(info);
+      const val = (x) => (ms.type === "distance" ? x.distance_m : ms.type === "count" ? x.count : x.duration_s) || 0;
+      return this._cardioText(info, counted.reduce((a, b) => (val(b) > val(a) ? b : a)));
+    }
+    if (kind === "assisted_reps") return this._setText(ex.exercise_id, counted.reduce((a, b) => ((b.weight ?? 0) < (a.weight ?? 0) ? b : a)));
     const score = (x) => (x.weight || 0) * (1 + (x.reps || 0) / 30);
     const best = counted.reduce((a, b) => (score(b) > score(a) ? b : a));
     return best.weight ? `${r1(this._units.wOut(best.weight))} ${this._units.w} × ${best.reps ?? "–"}` : `${best.reps ?? "–"} reps`;
@@ -598,9 +668,17 @@ class HealthAssistantPanel extends HTMLElement {
     const u = this._units;
     return recs.map((r) => {
       const kind = r.exercise.kind;
+      const ms = u.measure(r.exercise);
       let cells;
       if (kind === "duration") cells = [["Longest", fmtDur(r.max_duration_s?.value)]];
-      else if (kind === "distance") cells = [["Farthest", `${r1(u.dOut(r.max_distance_m?.value))} ${u.d}`]];
+      else if (isCardio(kind)) cells = [
+        ...(ms.type === "distance" ? [["Farthest", r.max_distance_m ? `${fmtNum(ms.out(r.max_distance_m.value))} ${ms.unit}` : "–"]]
+          : ms.type === "count" ? [[`Most ${ms.unit}`, fmtNum(r.max_count?.value)]] : []),
+        ["Longest", fmtDur(r.max_duration_s?.value)]];
+      else if (kind === "assisted_reps") cells = [
+        ["Least help", r.min_assist ? (r.min_assist.value ? `−${r1(u.wOut(r.min_assist.value))} ${u.w}` : "None") : "–"],
+        ["Most reps", r.max_reps?.value ?? "–"],
+        ["Est. 1RM", r.max_e1rm ? `${r1(u.wOut(r.max_e1rm.value))} ${u.w}` : "–"]];
       else if (kind === "bodyweight_reps") cells = [["Most reps", r.max_reps?.value ?? "–"], ["Heaviest", r.max_weight ? `${r1(u.wOut(r.max_weight.value))} ${u.w}` : "–"]];
       else cells = [
         ["Heaviest", r.max_weight ? `${r1(u.wOut(r.max_weight.value))} ${u.w}` : "–"],
@@ -645,20 +723,31 @@ class HealthAssistantPanel extends HTMLElement {
   }
 
   _setText(exId, x) {
-    const kind = this._exMap[exId]?.kind;
+    const ex = this._exMap[exId];
+    const kind = ex?.kind;
     const u = this._units;
     if (kind === "duration") return fmtDur(x.duration_s);
-    if (kind === "distance") return `${r1(u.dOut(x.distance_m))} ${u.d}${x.duration_s ? ` · ${fmtDur(x.duration_s)}` : ""}`;
+    if (isCardio(kind)) return this._cardioText(ex, x);
     if (kind === "bodyweight_reps") return `${x.weight ? `+${r1(u.wOut(x.weight))} ${u.w} × ` : ""}${x.reps ?? "–"} reps`;
+    if (kind === "assisted_reps") return `${x.weight ? `−${r1(u.wOut(x.weight))} ${u.w}` : "No help"} × ${x.reps ?? "–"}`;
     return `${r1(u.wOut(x.weight))} ${u.w} × ${x.reps ?? "–"}`;
   }
 
-  _prevText(kind, x) {
+  /** "2,000 m · 7:45", "80 floors · 15:00" or just the time. */
+  _cardioText(ex, x) {
+    const ms = this._units.measure(ex);
+    const v = ms.type === "distance" ? ms.out(x.distance_m) : ms.type === "count" ? x.count : null;
+    return [v != null ? `${fmtNum(v)} ${ms.unit}` : "", x.duration_s ? fmtDur(x.duration_s) : ""].filter(Boolean).join(" · ") || "–";
+  }
+
+  _prevText(ex, x) {
     const u = this._units;
+    const kind = ex?.kind;
     if (!x) return "–";
     if (kind === "duration") return fmtDur(x.duration_s);
-    if (kind === "distance") return `${r1(u.dOut(x.distance_m))} ${u.d}`;
+    if (isCardio(kind)) return this._cardioText(ex, x);
     if (kind === "bodyweight_reps") return `${x.weight ? `+${r1(u.wOut(x.weight))} × ` : ""}${x.reps ?? "–"}`;
+    if (kind === "assisted_reps") return `${x.weight ? `−${r1(u.wOut(x.weight))}` : "0"} × ${x.reps ?? "–"}`;
     if (x.weight == null && x.reps == null) return "–";
     return `${r1(u.wOut(x.weight))} × ${x.reps ?? "–"}`;
   }
@@ -673,8 +762,13 @@ class HealthAssistantPanel extends HTMLElement {
     const hist = await this.ws("exercises/history", { exercise_id: id });
     const pts = hist.filter((h) => h.best_e1rm).map((h) => ({ x: new Date(h.date).getTime(), y: this._units.wOut(h.best_e1rm) })).reverse();
     const rows = hist.slice(0, 15).map((h) => `<div class="histrow"><div class="muted small">${fmtDate(h.date)}</div><div>${h.sets.filter((x) => x.type !== "warmup").map((x) => this._setText(id, x)).join(", ")}</div></div>`).join("");
-    const muscles = [ex.muscle, ...(ex.secondary || [])].filter(Boolean).join(", ");
+    const muscles = (ex.muscles || []).map((m) => this._muscleName(m)).join(", ") || ex.muscle || "";
+    const ms = isCardio(ex.kind) ? this._units.measure(ex) : null;
+    const edit = ex.custom ? `<button class="btn soft sm" data-action="editExercise" data-id="${esc(id)}">${icon("mdi:pencil")} Edit</button>`
+      : ms ? `<button class="btn soft sm" data-action="exerciseUnit" data-id="${esc(id)}">${icon("mdi:ruler")} ${esc(this._measureLabel(ex.measure))}</button>` : "";
     return `<h2>${esc(ex.name)}</h2><div class="muted">${esc(muscles)}${ex.equipment ? ` · ${esc(ex.equipment)}` : ""}</div>
+      ${edit ? `<div class="exactions">${edit}</div>` : ""}
+
       ${ex.demo_url ? `<img class="demo" src="${esc(ex.demo_url)}" alt="${esc(ex.name)} demonstration" loading="lazy">` : ""}
       ${ex.instructions?.length ? `<h3>How to</h3><ol class="steps">${ex.instructions.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>` : ""}
       ${ex.tips?.length ? `<h3>Tips</h3><ul class="steps">${ex.tips.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}
@@ -799,7 +893,107 @@ class HealthAssistantPanel extends HTMLElement {
         <button class="btn primary big full" data-action="startWorkout" data-template="${esc(s.program.next.id)}">${icon("mdi:play")} Start ${esc(s.program.next.name)}</button>
         <button class="linklike small" data-action="startWorkout">Start an empty workout instead</button>`
         : `<button class="btn primary big full" data-action="startWorkout">${icon("mdi:plus")} Start empty workout</button>`}
-      </div>${seg}${body}`;
+      </div>${this._reviewBanner()}${seg}${body}`;
+  }
+
+  /** After the 1.4.5 update: custom exercises whose muscles couldn't be worked out. */
+  _reviewBanner() {
+    const todo = (this._s.exercises || []).filter((e) => e.custom && e.needs_review);
+    if (!todo.length) return "";
+    const merge = todo.filter((e) => e.orphaned).length;
+    const title = merge === todo.length ? `${merge} exercise${merge === 1 ? "" : "s"} to merge` : `${todo.length} exercise${todo.length === 1 ? "" : "s"} to set up`;
+    return `<button class="card notice-card" data-action="myExercises">${icon(merge ? "mdi:call-merge" : "mdi:tag-multiple-outline")}
+      <span><b>${title}</b></span>${icon("mdi:chevron-right", "muted")}</button>`;
+  }
+
+  _muscleName(id) { return this._s.schema?.muscles?.find((m) => m.id === id)?.label || id.replace(/_/g, " "); }
+  _measureLabel(id) { return this._s.schema?.measures?.find((m) => m.id === (id || "auto"))?.label || id || ""; }
+
+  /* ===================================================== EXERCISE EDITOR */
+  /** Settings → Exercises: your own exercises, the ones still missing muscles first. */
+  _sheetMyExercises() {
+    const use = this._s.exUsage || {};
+    const list = (this._s.exercises || []).filter((e) => e.custom)
+      .sort((a, b) => (b.orphaned ? 2 : b.needs_review ? 1 : 0) - (a.orphaned ? 2 : a.needs_review ? 1 : 0) || a.name.localeCompare(b.name));
+    const used = (id) => { const n = use[id]?.workouts || 0; return n ? `${n} workout${n === 1 ? "" : "s"}` : "Not used yet"; };
+    const rows = list.map((e) => `<button class="listrow" data-action="editExercise" data-id="${esc(e.id)}">${icon(e.needs_review ? "mdi:tag-outline" : "mdi:dumbbell", e.needs_review ? "accent" : "muted")}
+      <span>${esc(e.name)}<span class="muted small block">${e.muscles?.length ? esc(e.muscles.map((m) => this._muscleName(m)).join(", ")) : "No muscles yet"} · ${used(e.id)}</span></span>
+      ${e.orphaned ? `<span class="pill warn">Merge</span>` : e.needs_review ? `<span class="pill warn">${e.muscles?.length ? "Check" : "Needs muscles"}</span>` : "<span></span>"}${icon("mdi:chevron-right", "muted")}</button>`).join("");
+    return `<h2>Exercises</h2>
+      <div class="card list">${rows || `<p class="muted center">You haven't made any exercises yet.</p>`}</div>
+      <button class="btn ghost full" data-action="newExercise">${icon("mdi:plus")} New exercise</button>`;
+  }
+
+  /** Create or edit an exercise. sh.ex is the draft; sh.onSave(exercise) runs after saving. */
+  _sheetExerciseForm(sh) {
+    const x = sh.ex, sc = this._s.schema || { muscles: [], kinds: [], measures: [] };
+    if (sh.quick) {
+      // Mid-workout: just a name and what it is. Muscles and the rest can wait for Settings.
+      return `<h2>New exercise</h2><div class="form">
+        <label>Name<input data-nx="name" value="${esc(x.name || "")}" autocomplete="off" placeholder="e.g. Machine Row"></label>
+        <label>Type<select data-nx="qt">${QUICK_TYPES.map(([l], i) => `<option value="${i}" ${i === Number(x.qt || 0) ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        ${sh.error ? `<p class="error small">${esc(sh.error)}</p>` : ""}
+        <button class="btn primary full" data-action="saveExercise">${esc(sh.saveLabel || "Create")}</button></div>`;
+    }
+    const cardio = isCardio(x.kind);
+    const strength = ["weight_reps", "bodyweight_reps", "assisted_reps"].includes(x.kind);
+    const regions = [...new Set(sc.muscles.map((m) => m.region))];
+    const chips = regions.map((r) => `<div class="mgroup"><div class="muted xsmall">${esc(r)}</div><div class="chips">${sc.muscles.filter((m) => m.region === r)
+      .map((m) => `<button class="chip ${x.muscles.includes(m.id) ? "on" : ""}" data-action="nxMuscle" data-m="${m.id}" aria-pressed="${x.muscles.includes(m.id)}">${esc(m.label)}</button>`).join("")}</div></div>`).join("");
+    const equip = [...new Set(["Barbell", "Dumbbell", "Machine", "Cable", "Bodyweight", "Kettlebell", "Band", ...(this._s.exercises || []).map((e) => e.equipment), x.equipment].filter((e) => e && e !== "None" && e !== "Other")), "Other"];
+    const tracks = { weight_reps: "Weight & reps", bodyweight_reps: "Bodyweight & reps", assisted_reps: "Assisted (machine helps you)", duration: "Time only (planks, holds)", cardio: "Cardio" };
+    return `<h2>${x.id ? "Edit exercise" : "New exercise"}</h2>
+      ${x.orphaned ? `<p class="notice small">${icon("mdi:call-merge")} This built-in exercise was renamed or removed. Merge it into its replacement below.</p>` : ""}<div class="form">
+      <label>Name<input data-nx="name" value="${esc(x.name || "")}" autocomplete="off"></label>
+      <label>Tracks<select data-nx="kind">${Object.entries(tracks).map(([k, l]) => `<option value="${k}" ${k === (isCardio(x.kind) ? "cardio" : x.kind) ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      ${cardio ? `<label>Measured in<select data-nx="measure">${sc.measures.map((m) => `<option value="${m.id}" ${m.id === (x.measure || "auto") ? "selected" : ""}>${esc(m.label)}</option>`).join("")}</select></label>` : ""}
+      <div class="grid2"><label>Equipment<select data-nx="equipment">${equip.map((e) => `<option ${e === (x.equipment || "Other") ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>
+      ${strength ? `<label>Type (for calories)<select data-nx="tier">${[[1, "Heavy full-body"], [2, "Compound"], [3, "Machine"], [4, "Isolation"]].map(([v, l]) => `<option value="${v}" ${v === Number(x.tier || 3) ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : "<span></span>"}</div>
+      <div class="fieldlabel">Muscles worked${strength ? "" : " (optional)"}</div>
+      ${x.muscles.length ? `<div class="muted small">${esc(x.muscles.map((m) => this._muscleName(m)).join(", "))}</div>` : ""}
+      ${chips}
+      ${sh.error ? `<p class="error small">${esc(sh.error)}</p>` : ""}
+      <button class="btn primary full" data-action="saveExercise" ${strength && !x.muscles.length ? "disabled" : ""}>${esc(sh.saveLabel || "Save")}</button></div>
+      ${x.id && x.custom ? `<div class="card list manage">
+        <button class="listrow" data-action="mergeExercise" data-id="${esc(x.id)}">${icon("mdi:call-merge")}<span>Merge into another exercise</span><span></span>${icon("mdi:chevron-right", "muted")}</button>
+        <button class="listrow danger" data-action="deleteExercise" data-id="${esc(x.id)}">${icon("mdi:delete-outline")}<span>Delete exercise</span><span></span><span></span></button>
+      </div>` : ""}`;
+  }
+
+  /** After a merge or delete: drop it here and reload what may have pointed at it. */
+  async _exerciseRemoved(id) {
+    const s = this._s;
+    s.exercises = s.exercises.filter((e) => e.id !== id);
+    delete this._exMap[id];
+    const [templates, active, usage] = await Promise.all([this.ws("templates/list"), this.ws("workout/active"), this.ws("exercises/usage")]);
+    Object.assign(s, { templates, active, exUsage: usage, workouts: null, records: null });
+    if (s.sheets.at(-1)?.kind === "exerciseForm") s.sheets.pop();
+    this._renderSheet(); await this._loadTab(); this._render();
+  }
+
+  _openExerciseForm(ex, onSave, saveLabel, quick = false) {
+    const draft = ex ? { ...ex, muscles: [...(ex.muscles || [])] } : { name: "", kind: "weight_reps", measure: null, equipment: "Other", tier: 3, muscles: [], qt: 0 };
+    this._openSheet({ kind: "exerciseForm", ex: draft, onSave, saveLabel, quick });
+  }
+
+  /** Keep the panel's copy of an exercise in step after an edit. */
+  _storeExercise(ex) {
+    const s = this._s, i = s.exercises.findIndex((e) => e.id === ex.id);
+    if (i === -1) s.exercises.push(ex); else s.exercises[i] = ex;
+    this._exMap[ex.id] = ex;
+  }
+
+  /** Pick the unit a cardio exercise is measured in (kept per exercise). */
+  _unitMenu(id, after) {
+    const ex = this._exMap[id];
+    const items = (this._s.schema?.measures || []).map((m) => ({
+      label: m.label, on: (ex.measure || "auto") === m.id,
+      run: async () => {
+        const res = await this.ws("exercises/update", { exercise_id: id, changes: { measure: m.id } });
+        this._storeExercise(res); this._render(); after?.();
+      },
+    }));
+    this._actionSheet("Measured in", items);
   }
 
   /** "↑ 236 lb" / "↑ 13 reps" beside the rest time when last session felt easy. */
@@ -830,7 +1024,11 @@ class HealthAssistantPanel extends HTMLElement {
       const ex = this._exMap[e.exercise_id] || { name: e.exercise_id, kind: "weight_reps" };
       const last = this._s.last[e.exercise_id];
       const kind = ex.kind;
-      const cols = kind === "duration" ? ["Time"] : kind === "distance" ? [u.d, "Min"] : kind === "bodyweight_reps" ? [`+${u.wCol}`, "Reps"] : [u.wCol, "Reps"];
+      const ms = isCardio(kind) ? u.measure(ex) : null;
+      const cols = kind === "duration" || ms?.type === "none" ? ["Time"] : ms ? [cap(ms.unit), "Time"]
+        : kind === "bodyweight_reps" ? [`+${u.wCol}`, "Reps"] : kind === "assisted_reps" ? [`−${u.wCol}`, "Reps"] : [u.wCol, "Reps"];
+      // Grid layout: one wide time box, cardio (amount + time), or weight + reps.
+      const layout = cols.length === 1 ? "k-duration" : ms ? "k-cardio" : `k-${kind}`;
       let n = 0;
       const rows = e.sets.map((x, si) => {
         if (x.type === "working") n++;
@@ -839,14 +1037,18 @@ class HealthAssistantPanel extends HTMLElement {
         const up = tgt?.suggested ? " up" : "";
         const ph = (v) => (v == null ? "" : v);
         let inputs;
-        if (kind === "duration") inputs = `<input class="cell wide" inputmode="numeric" data-set="duration_s" data-e="${ei}" data-s="${si}" value="${ph(x.duration_s)}" placeholder="${ph(prev?.duration_s)}" aria-label="Seconds">`;
-        else if (kind === "distance") inputs = `<input class="cell" inputmode="decimal" data-set="distance" data-e="${ei}" data-s="${si}" value="${x.distance_m != null ? u.dOut(x.distance_m) : ""}" placeholder="${prev?.distance_m != null ? u.dOut(prev.distance_m) : ""}" aria-label="Distance">
-            <input class="cell" inputmode="decimal" data-set="minutes" data-e="${ei}" data-s="${si}" value="${x.duration_s != null ? r1(x.duration_s / 60) : ""}" aria-label="Minutes">`;
+        const time = `<input class="cell${cols.length === 1 ? " wide" : ""}" inputmode="numeric" data-set="time" data-e="${ei}" data-s="${si}" value="${x.duration_s != null ? fmtDur(x.duration_s) : ""}" placeholder="${prev?.duration_s != null ? fmtDur(prev.duration_s) : "0:00"}" aria-label="Time, hours minutes seconds">`;
+        if (cols.length === 1) inputs = time;
+        else if (ms) {
+          const cur = ms.type === "distance" ? ms.out(x.distance_m) : x.count;
+          const was = ms.type === "distance" ? ms.out(prev?.distance_m) : prev?.count;
+          inputs = `<input class="cell" inputmode="${ms.type === "distance" && ms.unit !== "m" && ms.unit !== "yd" ? "decimal" : "numeric"}" data-set="measure" data-e="${ei}" data-s="${si}" value="${ph(cur)}" placeholder="${ph(was)}" aria-label="${esc(cap(ms.unit))}">${time}`;
+        }
         else inputs = `<input class="cell${tgt?.weight !== prev?.weight ? up : ""}" inputmode="decimal" data-set="weight" data-e="${ei}" data-s="${si}" value="${x.weight != null ? u.wOut(x.weight) : ""}" placeholder="${tgt?.weight != null ? u.wOut(tgt.weight) : ""}" aria-label="${u.wCol}">
             <input class="cell${tgt?.reps !== prev?.reps ? up : ""}" inputmode="numeric" data-set="reps" data-e="${ei}" data-s="${si}" value="${ph(x.reps)}" placeholder="${ph(tgt?.reps)}" aria-label="Reps">`;
-        return `<div class="setrow ${x.completed ? "done" : ""} k-${kind}">
+        return `<div class="setrow ${x.completed ? "done" : ""} ${layout}">
           <button class="setbtn" data-action="setMenu" data-e="${ei}" data-s="${si}" aria-label="Set type">${this._setBadge(x.type, n)}</button>
-          <button class="prev" data-action="usePrev" data-e="${ei}" data-s="${si}">${esc(this._prevText(kind, prev))}</button>
+          <button class="prev" data-action="usePrev" data-e="${ei}" data-s="${si}">${esc(this._prevText(ex, prev))}</button>
           ${inputs}
           <button class="check ${x.completed ? "on" : ""}" data-action="toggleSet" data-e="${ei}" data-s="${si}" aria-label="Complete set">${icon("mdi:check")}${x.completed && x.rpe ? `<span class="rpe">${x.rpe}</span>` : ""}</button>
         </div>`;
@@ -860,7 +1062,7 @@ class HealthAssistantPanel extends HTMLElement {
         <div class="exmeta">${ss}<span>${icon("mdi:timer-outline")} ${fmtRest(e.rest_s ?? 120)}</span>${this._progressNote(last)}</div>
         ${e.notes || this._noteOpen?.has(e.id) ? `<textarea class="exnote" data-exnote="${ei}" rows="2" placeholder="Note for this exercise (seat height, grip, how it felt…)">${esc(e.notes || "")}</textarea>` : ""}
         ${!e.notes && last?.note ? `<div class="lastnote">${icon("mdi:note-text-outline")} <span><b>${esc(fmtDate(last.note.date, { month: "short", day: "numeric" }))}:</b> ${esc(last.note.text)}</span></div>` : ""}
-        <div class="sethead k-${kind}"><span>Set</span><span>Previous</span>${cols.map((h) => `<span>${h}</span>`).join("")}<span>${icon("mdi:check")}</span></div>
+        <div class="sethead ${layout}"><span>Set</span><span>Previous</span>${cols.map((h) => `<span>${h}</span>`).join("")}<span>${icon("mdi:check")}</span></div>
         ${rows}
         <button class="btn soft full" data-action="addSet" data-e="${ei}">${icon("mdi:plus")} Add set</button>
       </div>`;
@@ -1249,6 +1451,7 @@ class HealthAssistantPanel extends HTMLElement {
         <button class="listrow" data-action="toggleBarcode">${icon("mdi:barcode-scan")}<span>Barcode scanner in Add food</span><span class="muted">${p.barcode_scanner ? "On" : "Off"}</span>${icon(p.barcode_scanner ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline", p.barcode_scanner ? "accent" : "muted")}</button>
         <button class="listrow" data-action="workoutSettings">${icon("mdi:timer-cog-outline")}<span>Phone, rest timer & Apple Health</span><span class="muted">${fmtRest(p.rest_default_s ?? 120)}${p.live_activity_notify ? " · iPhone" : ""}</span>${icon("mdi:chevron-right", "muted")}</button>
         <button class="listrow" data-action="editProfile">${icon("mdi:account-edit-outline")}<span>Body & goal</span><span></span>${icon("mdi:chevron-right", "muted")}</button>
+        <button class="listrow" data-action="myExercises">${icon("mdi:dumbbell")}<span>Exercises</span><span class="muted">${(() => { const c = (this._s.exercises || []).filter((e) => e.custom); const r = c.filter((e) => e.needs_review).length; return r ? `${r} to set up` : c.length || ""; })()}</span>${icon("mdi:chevron-right", "muted")}</button>
         ${this._hass?.user?.is_admin ? `<button class="listrow" data-action="linkUser">${icon("mdi:account-key-outline")}<span>Home Assistant user</span><span class="muted">${esc(this._linkedName())}</span>${icon("mdi:chevron-right", "muted")}</button>` : ""}
         <button class="listrow" data-action="importOpen">${icon("mdi:database-import-outline")}<span>Import workout history</span><span class="muted">Strong</span>${icon("mdi:chevron-right", "muted")}</button>
       </div>`;
@@ -1425,8 +1628,8 @@ class HealthAssistantPanel extends HTMLElement {
 
   _pickerList(sh) {
     const words = (sh.query || "").toLowerCase().split(/\s+/).filter(Boolean);
-    const hay = (e) => `${e.name} ${e.muscle} ${e.equipment}`.toLowerCase();
-    const list = this._s.exercises.filter((e) => (!sh.muscle || e.muscle === sh.muscle) && words.every((w) => hay(e).includes(w)));
+    const hay = (e) => `${e.name} ${e.muscle} ${e.equipment} ${(e.muscles || []).join(" ").replace(/_/g, " ")}`.toLowerCase();
+    const list = this._s.exercises.filter((e) => e.id !== sh.exclude && (!sh.muscle || e.muscle === sh.muscle) && words.every((w) => hay(e).includes(w)));
     return list.map((e) => `<button class="foodrow" data-action="pickExercise" data-id="${e.id}"><div><div>${esc(e.name)}</div><div class="muted small">${esc(e.muscle)} · ${esc(e.equipment)}</div></div>${icon("mdi:plus")}</button>`).join("")
       || `<p class="muted center">No matches.</p>`;
   }
@@ -1437,13 +1640,7 @@ class HealthAssistantPanel extends HTMLElement {
       <div class="searchbox">${icon("mdi:magnify")}<input id="exq" type="search" placeholder="Search exercises" value="${esc(sh.query || "")}" data-input="exSearch" autocomplete="off"></div>
       <div class="chips"><button class="chip ${!sh.muscle ? "on" : ""}" data-action="exMuscle" data-m="">All</button>${muscles.map((m) => `<button class="chip ${sh.muscle === m ? "on" : ""}" data-action="exMuscle" data-m="${esc(m)}">${esc(m)}</button>`).join("")}</div>
       <div id="exlist">${this._pickerList(sh)}</div>
-      <details class="newex"><summary>Create custom exercise</summary><div class="form">
-        <label>Name<input data-nx="name"></label>
-        <div class="grid2"><label>Muscle group<input data-nx="muscle" placeholder="e.g. Chest"></label>
-        <label>Equipment<input data-nx="equipment" placeholder="e.g. Cable"></label></div>
-        <label>Tracks<select data-nx="kind"><option value="weight_reps">Weight & reps</option><option value="bodyweight_reps">Bodyweight reps</option><option value="duration">Time</option><option value="distance">Distance & time</option></select></label>
-        <label>Type (for calories)<select data-nx="tier"><option value="1">Heavy full-body lift (squat, deadlift)</option><option value="2">Compound (bench, rows, pull-ups)</option><option value="3" selected>Machine or supported compound (leg press, lunges)</option><option value="4">Isolation (curls, raises, extensions)</option></select></label>
-        <button class="btn primary full" data-action="createExercise">Create & add</button></div></details>`;
+      ${sh.noCreate ? "" : `<button class="btn ghost full" data-action="createExercise">${icon("mdi:plus")} Create custom exercise</button>`}`;
   }
 
   /* An iOS-style action sheet. items: [{label, icon, run, danger, sub, swatch, on}] */
@@ -1589,6 +1786,8 @@ class HealthAssistantPanel extends HTMLElement {
       case "import": body = this._sheetImport(sh); break;
       case "template": body = this._sheetTemplate(sh); break;
       case "picker": body = this._sheetPicker(sh); break;
+      case "myExercises": body = this._sheetMyExercises(); break;
+      case "exerciseForm": body = this._sheetExerciseForm(sh); break;
       case "effort": body = `<h2>How hard was that set?</h2><div class="muted small">${esc(sh.subtitle)}</div>
         <div class="menu">${EFFORT.map(([v, l, d]) => `<button class="menuitem effort" data-action="effort" data-v="${v}"><span class="rpebig e${v}">${v}</span><span class="mlabel">${l}<span class="muted small">${d}</span></span></button>`).join("")}</div>
         <button class="btn ghost full" data-action="effort" data-v="">Skip</button>`; break;
@@ -1698,6 +1897,7 @@ class HealthAssistantPanel extends HTMLElement {
         this._queueWorkoutSave(); this._render();
       } },
       { label: "Update rest timer", sub: fmtRest(ex.rest_s ?? 120), icon: "mdi:timer-outline", run: () => this._restMenu(ei) },
+      ...(isCardio(this._exMap[ex.exercise_id]?.kind) ? [{ label: "Measured in", sub: this._measureLabel(this._exMap[ex.exercise_id].measure), icon: "mdi:ruler", run: () => this._unitMenu(ex.exercise_id) }] : []),
       { label: "Replace exercise", icon: "mdi:swap-horizontal", run: () => this._openPicker("Replace exercise", async (id) => {
         ex.exercise_id = id;
         await this._loadLast([id]);
@@ -1754,7 +1954,7 @@ class HealthAssistantPanel extends HTMLElement {
     if (rest.length === 1) rest[0].superset = null;
   }
 
-  _openPicker(title, onPick) { this._openSheet({ kind: "picker", title, query: "", muscle: "", onPick }); }
+  _openPicker(title, onPick, opts = {}) { this._openSheet({ kind: "picker", title, query: "", muscle: "", onPick, ...opts }); }
 
   async _addExercise(id) {
     await this._loadLast([id]);
@@ -1770,7 +1970,7 @@ class HealthAssistantPanel extends HTMLElement {
   _setMenu(ei, si) {
     const ex = this._s.active.exercises[ei], x = ex.sets[si];
     const items = Object.entries(SET_TYPES).map(([k, t]) => ({
-      label: t.label, swatch: t.cls, swatchText: t.short || "1", on: x.type === k,
+      label: t.label, sub: t.sub, swatch: t.cls, swatchText: t.short || "1", on: x.type === k,
       run: () => { x.type = k; this._queueWorkoutSave(); this._render(); },
     }));
     items.push({ label: "Remove set", icon: "mdi:delete-outline", danger: true, run: () => { ex.sets.splice(si, 1); this._queueWorkoutSave(); this._render(); } });
@@ -1779,12 +1979,20 @@ class HealthAssistantPanel extends HTMLElement {
 
   async _completeSet(ei, si) {
     const s = this._s, ex = s.active.exercises[ei], x = ex.sets[si];
-    const kind = this._exMap[ex.exercise_id]?.kind || "weight_reps";
+    const info = this._exMap[ex.exercise_id];
+    const kind = info?.kind || "weight_reps";
     const prev = targetFor(s.last[ex.exercise_id], ex.sets, si);
     // An empty field accepts last time's number (shown as the placeholder).
-    for (const k of ["weight", "reps", "duration_s", "distance_m"]) if (x[k] == null && prev?.[k] != null) x[k] = prev[k];
-    const missing = kind === "duration" ? x.duration_s == null : kind === "distance" ? x.distance_m == null : x.reps == null;
-    if (missing) { this._toast(kind === "duration" ? "Enter a time first" : kind === "distance" ? "Enter a distance first" : "Enter reps first", true); this._render(); return; }
+    for (const k of ["weight", "reps", "duration_s", "distance_m", "count"]) if (x[k] == null && prev?.[k] != null) x[k] = prev[k];
+    const ms = isCardio(kind) ? this._units.measure(info) : null;
+    // Cardio needs a time or an amount; either is enough.
+    const missing = kind === "duration" ? x.duration_s == null
+      : ms ? x.duration_s == null && (ms.type === "distance" ? x.distance_m == null : ms.type === "count" ? x.count == null : true)
+      : x.reps == null;
+    if (missing) {
+      this._toast(kind === "duration" || ms?.type === "none" ? "Enter a time first" : ms ? `Enter a time or ${ms.type === "count" ? ms.unit : "distance"} first` : "Enter reps first", true);
+      this._render(); return;
+    }
     const rpe = await new Promise((resolve) => this._openSheet({ kind: "effort", subtitle: `${this._exName(ex.exercise_id)} · ${this._setText(ex.exercise_id, x)}`, resolve, onClose: () => resolve(undefined) }));
     if (rpe === undefined) { this._render(); return; } // dismissed: leave the set unchecked
     x.rpe = rpe; x.completed = true;
@@ -1822,11 +2030,11 @@ class HealthAssistantPanel extends HTMLElement {
       const x = ex.sets[si];
       const prev = targetFor(s.last[ex.exercise_id], ex.sets, si);
       const merged = { ...x };
-      for (const k of ["weight", "reps", "duration_s", "distance_m"]) if (merged[k] == null && prev?.[k] != null) merged[k] = prev[k];
+      for (const k of ["weight", "reps", "duration_s", "distance_m", "count"]) if (merged[k] == null && prev?.[k] != null) merged[k] = prev[k];
       const n = ex.sets.slice(0, si + 1).filter((y) => y.type === "working").length;
       const setName = x.type === "working" ? `Set ${n}` : SET_TYPES[x.type].label;
       const kind = this._exMap[ex.exercise_id]?.kind;
-      const hasNums = kind === "duration" ? merged.duration_s != null : kind === "distance" ? merged.distance_m != null : merged.reps != null || merged.weight != null;
+      const hasNums = kind === "duration" ? merged.duration_s != null : isCardio(kind) ? merged.duration_s != null || merged.distance_m != null || merged.count != null : merged.reps != null || merged.weight != null;
       const nums = hasNums ? ` · ${this._setText(ex.exercise_id, merged).replace(/^– lb × |^– kg × /, "")}` : "";
       return { exercise_id: ex.exercise_id, label: `${this._exName(ex.exercise_id)} · ${setName}${nums}` };
     }
@@ -1916,10 +2124,69 @@ class HealthAssistantPanel extends HTMLElement {
         case "pickExercise": { const sh = this._sheet; s.sheets.pop(); this._renderSheet(); await sh.onPick(d.id); break; }
         case "exMuscle": this._sheet.muscle = d.m; this._renderSheet(); break;
         case "createExercise": {
-          const get = (k) => this.shadowRoot.querySelector(`[data-nx="${k}"]`)?.value;
-          const ex = await this.ws("exercises/create", { exercise: { name: get("name"), muscle: get("muscle"), equipment: get("equipment"), kind: get("kind"), tier: Number(get("tier")) } });
-          s.exercises.push(ex); this._exMap[ex.id] = ex;
-          const sh = this._sheet; s.sheets.pop(); this._renderSheet(); await sh.onPick(ex.id); break;
+          // From the picker: make it, then add it as if it had been picked.
+          const picker = this._sheet;
+          this._openExerciseForm(null, async (ex) => {
+            if (s.sheets.at(-1) === picker) { s.sheets.pop(); this._renderSheet(); }
+            await picker.onPick(ex.id);
+          }, "Create & add", true);
+          break;
+        }
+        case "mergeExercise": {
+          const src = this._exMap[d.id], n = s.exUsage?.[d.id]?.workouts || 0;
+          this._openPicker(`Merge ${src.name} into`, async (into) => {
+            const ok = await this._confirm(`Merge into ${this._exName(into)}?`,
+              `Its history moves to ${this._exName(into)}. This can't be undone.`, "Merge");
+            if (!ok) return;
+            await this.ws("exercises/merge", { exercise_id: d.id, into });
+            await this._exerciseRemoved(d.id);
+            this._toast(`Merged into ${this._exName(into)}`);
+          }, { exclude: d.id, noCreate: true });
+          break;
+        }
+        case "deleteExercise": {
+          const src = this._exMap[d.id], n = s.exUsage?.[d.id]?.workouts || 0;
+          const ok = await this._confirm(`Delete ${src.name}?`,
+            n ? `Its sets in ${n} workout${n === 1 ? "" : "s"} are deleted too.` : "This can't be undone.", "Delete", true);
+          if (!ok) break;
+          try { await this.ws("exercises/delete", { exercise_id: d.id }); }
+          catch (err) { this._toast(err.message || String(err), true); break; }
+          await this._exerciseRemoved(d.id);
+          this._toast(`${src.name} deleted`);
+          break;
+        }
+        case "newExercise": this._openExerciseForm(null, null, "Create"); break;
+        case "myExercises": {
+          const sh = { kind: "myExercises" };
+          this._openSheet(sh);
+          s.exUsage = await this.ws("exercises/usage");
+          if (this._sheet === sh) this._renderSheet();
+          break;
+        }
+        case "editExercise": this._openExerciseForm(this._exMap[d.id], null, "Save"); break;
+        case "exerciseUnit": this._unitMenu(d.id, async () => { const sh = this._sheet; if (sh?.kind === "html") { sh.html = await this._sheetExerciseHtml(d.id); this._renderSheet(); } }); break;
+        case "nxMuscle": {
+          const x = this._sheet.ex, i = x.muscles.indexOf(d.m);
+          if (i === -1) x.muscles.push(d.m); else x.muscles.splice(i, 1);
+          this._renderSheet(); break;
+        }
+        case "saveExercise": {
+          const sh = this._sheet, x = sh.ex;
+          if (sh.quick) { const [, kind, equipment] = QUICK_TYPES[Number(x.qt || 0)]; Object.assign(x, { kind, equipment }); }
+          const body = { name: x.name, kind: x.kind, measure: isCardio(x.kind) ? x.measure || "auto" : null, equipment: x.equipment, tier: Number(x.tier || 3), muscles: x.muscles };
+          let ex;
+          try {
+            ex = x.id ? await this.ws("exercises/update", { exercise_id: x.id, changes: body }) : await this.ws("exercises/create", { exercise: body });
+          } catch (err) { sh.error = err.message || String(err); this._renderSheet(); break; }
+          this._storeExercise(ex);
+          s.sheets.pop();
+          // Lists behind the editor (My exercises, an exercise's page) show the new details.
+          const under = this._sheet;
+          if (under?.kind === "html" && under.html.includes(`data-id="${x.id}"`)) under.html = await this._sheetExerciseHtml(x.id);
+          this._renderSheet(); this._render();
+          if (sh.onSave) await sh.onSave(ex);
+          this._toast(x.id ? "Exercise saved" : sh.quick ? `Added. Finish setup in Profile → Exercises.` : `${ex.name} created`);
+          break;
         }
         case "exMenu": this._exerciseMenu(+d.e); break;
         case "setMenu": this._setMenu(+d.e, +d.s); break;
@@ -1933,7 +2200,7 @@ class HealthAssistantPanel extends HTMLElement {
           const ex = s.active.exercises[+d.e];
           const prev = prevFor(s.last[ex.exercise_id], ex.sets, +d.s);
           if (!prev) break;
-          Object.assign(ex.sets[+d.s], { weight: prev.weight, reps: prev.reps, duration_s: prev.duration_s, distance_m: prev.distance_m, autofill: false, autofill_w: false });
+          Object.assign(ex.sets[+d.s], { weight: prev.weight, reps: prev.reps, duration_s: prev.duration_s, distance_m: prev.distance_m, count: prev.count ?? null, autofill: false, autofill_w: false });
           this._queueWorkoutSave(); this._render(); break;
         }
         case "toggleSet": {
@@ -1953,6 +2220,7 @@ class HealthAssistantPanel extends HTMLElement {
         /* templates */
         case "newTemplate": this._openSheet({ kind: "template", tpl: { name: "", exercises: [] } }); break;
         case "progressInfo": this._toast(d.why); break;
+        case "muscleTap": s.muscleSel = s.muscleSel === d.m ? null : d.m; this._render(); break;
         case "carouselGo": {
           const track = el.closest("[data-carousel]")?.querySelector(".ctrack");
           track?.scrollTo({ left: +d.i * track.clientWidth, behavior: reducedMotion() ? "auto" : "smooth" });
@@ -2323,10 +2591,16 @@ class HealthAssistantPanel extends HTMLElement {
       };
       if (d.set === "weight") { x.weight = u.wIn(v); fillDown("weight", "autofill_w", v); }
       else if (d.set === "reps") { x.reps = v === "" ? null : parseInt(v, 10); fillDown("reps", "autofill", x.reps ?? ""); }
-      else if (d.set === "duration_s") x.duration_s = v === "" ? null : parseInt(v, 10);
-      else if (d.set === "minutes") x.duration_s = v === "" ? null : Math.round(Number(v) * 60);
-      else if (d.set === "distance") x.distance_m = u.dIn(v);
+      else if (d.set === "time") x.duration_s = parseTime(v);
+      else if (d.set === "measure") {
+        const ms = u.measure(this._exMap[ex.exercise_id]);
+        if (ms.type === "distance") x.distance_m = ms.in(v); else if (ms.type === "count") x.count = ms.in(v);
+      }
       this._queueWorkoutSave();
+    } else if (d.nx !== undefined && this._sheet?.kind === "exerciseForm") {
+      this._sheet.ex[d.nx] = t.value;
+      // Changing what it tracks shows or hides the unit and calorie fields.
+      if (d.nx === "kind") { this._sheet.ex.measure = isCardio(t.value) ? this._sheet.ex.measure || "auto" : null; this._renderSheet(); }
     } else if (d.exnote !== undefined && s.active) {
       const ex = s.active.exercises[+d.exnote];
       if (ex) { ex.notes = t.value; this._queueWorkoutSave(); }
@@ -2498,7 +2772,7 @@ const STYLES = `
 :host { display:block; height:100%; overflow:hidden; --hp-accent: var(--primary-color, #03a9f4); --hp-good:#34c759; --hp-bad: var(--error-color, #ff3b30);
   --hp-card: var(--ha-card-background, var(--card-background-color, #fff)); --hp-text: var(--primary-text-color, #212121); --hp-muted: var(--secondary-text-color, #727272);
   --hp-line: var(--divider-color, rgba(0,0,0,.12)); --hp-bg: var(--primary-background-color, #f2f2f7); --hp-fill: color-mix(in srgb, var(--hp-text) 6%, transparent);
-  --hp-radius: 14px; --warm:#f5b400; --drop:#8e5cd9; --fail:#ff3b30;
+  --hp-radius: 14px; --warm:#f5b400; --drop:#8e5cd9; --fail:#ff3b30; --neg:#0a84a8;
   color: var(--hp-text); font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust:100%; }
 * { box-sizing:border-box; }
 button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; touch-action:manipulation; }
@@ -2579,6 +2853,7 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .hero .linklike { display:block; margin:8px auto 0; color:var(--hp-accent); }
 .pill { font-size:.72rem; font-weight:600; padding:2px 9px; border-radius:999px; background:var(--hp-fill); color:var(--hp-muted); white-space:nowrap; }
 .pill.positive { background:color-mix(in srgb, #34c759 18%, transparent); color:#248a3d; }
+.pill.warn { background:color-mix(in srgb, #ff9500 18%, transparent); color:#c26c00; }
 .pill.checkin { background:color-mix(in srgb, #ff9500 18%, transparent); color:#c26c00; }
 .lessons { display:flex; flex-direction:column; gap:8px; }
 .card.lesson { display:flex; align-items:center; gap:10px; text-align:left; width:100%; margin:0; cursor:pointer; color:inherit; font:inherit; }
@@ -2623,6 +2898,7 @@ main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:
 .setbadge.warm { background:color-mix(in srgb, var(--warm) 22%, transparent); color:#a77a00; }
 .setbadge.drop { background:color-mix(in srgb, var(--drop) 20%, transparent); color:var(--drop); }
 .setbadge.fail { background:color-mix(in srgb, var(--fail) 18%, transparent); color:var(--fail); }
+.setbadge.neg { background:color-mix(in srgb, var(--neg) 18%, transparent); color:var(--neg); }
 .warntitle { color:#d97706; } .warntitle ha-icon { --mdc-icon-size:22px; }
 .kcalbox { display:grid; grid-template-columns:auto auto 1fr; gap:4px 18px; align-items:center; background:var(--hp-fill); border-radius:12px; padding:10px 14px; margin:4px 0 10px; }
 .kcalbox .big { color:#ff6b00; } .kcalsplit { line-height:1.4; }
@@ -2662,6 +2938,8 @@ details.how > p { margin:6px 0 0; }
 .sstag { background:color-mix(in srgb, var(--ssc) 18%, transparent); color:var(--ssc); font-weight:700; padding:1px 7px; border-radius:6px; }
 .sethead, .setrow { display:grid; grid-template-columns: 36px minmax(0,1fr) 68px 56px 44px; gap:8px; align-items:center; }
 .sethead.k-duration, .setrow.k-duration { grid-template-columns: 36px minmax(0,1fr) 132px 44px; }
+/* Cardio: an amount (distance or a count) and a time wide enough for h:mm:ss. */
+.sethead.k-cardio, .setrow.k-cardio { grid-template-columns: 36px minmax(0,1fr) 60px 76px 44px; }
 .sethead { font-size:.72rem; font-weight:600; color:var(--hp-muted); text-transform:uppercase; letter-spacing:.03em; padding:0 4px 4px; text-align:center; }
 .sethead span:nth-child(2) { text-align:left; } .sethead ha-icon { --mdc-icon-size:16px; }
 .setrow { padding:4px; border-radius:10px; margin-bottom:2px; transition:background .2s; }
@@ -2684,6 +2962,22 @@ details.how > p { margin:6px 0 0; }
 /* Slides share the tallest slide's height (flex stretch), so the card never jumps on swipe. */
 .cslide { flex:0 0 100%; scroll-snap-align:start; scroll-snap-stop:always; padding:14px 14px 4px; box-sizing:border-box; }
 .cslide h3 { margin:0 0 4px; }
+/* All slides share the tallest one's height; the bars and the body map fill theirs. */
+.weekslide, .muscleslide { display:flex; flex-direction:column; }
+.weekslide .wbars { flex:1; display:flex; } .weekslide .wplot { flex:1; height:auto; min-height:104px; }
+.musclemap { display:block; width:100%; height:240px; margin:4px auto 0; }
+.musclemap [data-part="body"] { fill:color-mix(in srgb, var(--hp-text) 9%, var(--hp-card)); }
+.musclemap [data-muscle], .mkey i { fill:color-mix(in srgb, var(--hp-text) 17%, var(--hp-card)); transition:fill .3s ease; }
+.musclemap [data-muscle] { cursor:pointer; }
+.musclemap [data-level="1"], .mkey i[data-level="1"] { fill:color-mix(in srgb, var(--hp-accent) 30%, var(--hp-card)); background:color-mix(in srgb, var(--hp-accent) 30%, var(--hp-card)); }
+.musclemap [data-level="2"], .mkey i[data-level="2"] { fill:color-mix(in srgb, var(--hp-accent) 55%, var(--hp-card)); background:color-mix(in srgb, var(--hp-accent) 55%, var(--hp-card)); }
+.musclemap [data-level="3"], .mkey i[data-level="3"] { fill:color-mix(in srgb, var(--hp-accent) 78%, var(--hp-card)); background:color-mix(in srgb, var(--hp-accent) 78%, var(--hp-card)); }
+.musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--hp-accent); background:var(--hp-accent); }
+.musclemap .sel { stroke:var(--hp-text); stroke-width:1.5; }
+.mkey { display:flex; align-items:center; gap:3px; font-size:.68rem; color:var(--hp-muted); }
+.mkey i { width:12px; height:8px; border-radius:2px; } .mkey span { margin:0 3px; }
+.mapsel { min-height:1.3em; text-align:center; color:var(--hp-muted); margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (prefers-reduced-motion: reduce) { .musclemap [data-muscle] { transition:none; } }
 .totalslide { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:2px; }
 .totalslide > ha-icon { --mdc-icon-size:34px; color:#ff9500; margin-bottom:4px; }
 .totalbig { font-size:2.6rem; font-weight:700; line-height:1.05; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
@@ -2808,6 +3102,20 @@ ${CHART_CSS}
 .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:4px; scrollbar-width:none; } .chips::-webkit-scrollbar { display:none; }
 .chip { padding:6px 12px; border-radius:16px; background:var(--hp-fill); white-space:nowrap; font-size:.85rem; font-weight:500; }
 .chip.on { background:var(--hp-accent); color:var(--text-primary-color,#fff); }
+/* Exercise editor: muscles grouped by body area, chips wrap instead of scrolling. */
+.mgroup { margin-top:8px; } .mgroup .chips { flex-wrap:wrap; overflow:visible; margin:4px 0 0; padding:0; }
+/* Muscle toggles: comfortable touch targets, instant press feedback, colour change eased. */
+.mgroup .chip { min-height:36px; padding:8px 14px; transition:background .15s, color .15s, transform .1s; }
+.chip:active { transform:scale(.95); }
+@media (prefers-reduced-motion: reduce) { .chip:active { transform:none; } }
+.fieldlabel { font-weight:600; margin-top:14px; }
+.block { display:block; } .error { color:var(--fail); } .exactions { margin-top:10px; }
+.card.list.manage { margin-top:18px; } .listrow.danger, .listrow.danger > ha-icon:first-child { color:var(--fail); }
+.notice { display:flex; gap:8px; align-items:flex-start; background:color-mix(in srgb, #ff9500 12%, transparent); border-radius:12px; padding:10px 12px; }
+.notice ha-icon { --mdc-icon-size:18px; color:#c26c00; flex:0 0 auto; }
+.notice-card { display:grid; grid-template-columns:24px 1fr 20px; gap:12px; align-items:center; width:100%; text-align:left; }
+.notice-card > ha-icon:first-child { color:#ff9500; } .notice-card > span { display:flex; flex-direction:column; gap:2px; }
+.notice-card:active { background:var(--hp-fill); }
 .newex { margin-top:12px; } .newex summary { color:var(--hp-accent); cursor:pointer; padding:8px 0; font-weight:600; }
 
 /* ---------- sheets (fixed to the screen, slide up like iOS) ---------- */
