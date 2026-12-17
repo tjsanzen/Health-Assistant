@@ -1,0 +1,29 @@
+{
+  "_comment": "This is a classic push pull lower split, designed to be completed in 45 minutes, attending the gym 3-6 times per week.",
+  "id": "push_pull_lower",
+  "name": "Push Pull Lower",
+  "description": "A classic push / pull / lower split, designed for the full routine to be completed either 1 or 2 times per week.",
+  "templates": [
+    {"id": "a", "name": "Push", "exercises": [
+      {"exercise_id": "barbell_bench_press", "rest_s": 150, "sets": [{"type": "warmup", "reps": 12}, {"type": "working", "reps": 8}, {"type": "working", "reps": 8}, {"type": "working", "reps": 8}]},
+      {"exercise_id": "incline_db_press", "rest_s": 120, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]},
+      {"exercise_id": "db_shoulder_press", "rest_s": 120, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]},
+      {"exercise_id": "lateral_raise", "rest_s": 60, "sets": [{"type": "working", "reps": 12}, {"type": "working", "reps": 12}, {"type": "working", "reps": 12}]},
+      {"exercise_id": "tricep_pushdown_rope", "rest_s": 60, "sets": [{"type": "working", "reps": 12}, {"type": "working", "reps": 12}, {"type": "working", "reps": 12}]}
+    ]},
+    {"id": "b", "name": "Pull", "exercises": [
+      {"exercise_id": "lat_pulldown", "rest_s": 120, "sets": [{"type": "warmup", "reps": 12}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]},
+      {"exercise_id": "barbell_row", "rest_s": 120, "sets": [{"type": "working", "reps": 8}, {"type": "working", "reps": 8}, {"type": "working", "reps": 8}]},
+      {"exercise_id": "seated_cable_row", "rest_s": 90, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]},
+      {"exercise_id": "face_pull", "rest_s": 60, "sets": [{"type": "working", "reps": 15}, {"type": "working", "reps": 15}, {"type": "working", "reps": 15}]},
+      {"exercise_id": "bicep_curl_dumbbell", "rest_s": 60, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]}
+    ]},
+    {"id": "c", "name": "Lower", "exercises": [
+      {"exercise_id": "squat", "rest_s": 180, "sets": [{"type": "warmup", "reps": 10}, {"type": "working", "reps": 6}, {"type": "working", "reps": 6}, {"type": "working", "reps": 6}]},
+      {"exercise_id": "romanian_deadlift_barbell", "rest_s": 150, "sets": [{"type": "working", "reps": 8}, {"type": "working", "reps": 8}, {"type": "working", "reps": 8}]},
+      {"exercise_id": "leg_press", "rest_s": 120, "sets": [{"type": "working", "reps": 10}, {"type": "working", "reps": 10}, {"type": "working", "reps": 10}]},
+      {"exercise_id": "lying_leg_curl_machine", "rest_s": 75, "sets": [{"type": "working", "reps": 12}, {"type": "working", "reps": 12}, {"type": "working", "reps": 12}]},
+      {"exercise_id": "standing_calf_raise_machine", "rest_s": 60, "sets": [{"type": "working", "reps": 12}, {"type": "working", "reps": 12}, {"type": "working", "reps": 12}]}
+    ]}
+  ]
+}

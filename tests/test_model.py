@@ -165,12 +165,22 @@ def test_library_loads_json_and_demo(tmp_path=None):
 
 
 def test_bundled_library():
-    """The real exercises.json: it loads, ids are unique-looking, and every tag is known."""
+    """The real exercises.json: it loads, ids look right, every tag is known, strength
+    exercises are tagged, and the Strong table and built-in programs only use real ids."""
     lib = library_mod.ExerciseLibrary().all()
+    ids = {e["id"] for e in lib}
     assert len(lib) > 20
     for e in lib:
         assert e["id"] == e["id"].lower() and " " not in e["id"], e["id"]
         assert set(e["muscles"]) <= set(schema_mod.MUSCLES), e["id"]
+        if e["kind"] in schema_mod.STRENGTH_KINDS:
+            assert e["muscles"], e["id"]
+    assert set(sys.modules["ha_pkg.strong_import"].STRONG_MAP.values()) <= ids
+    import glob, json as _json
+    for f in glob.glob(os.path.join(PKG_DIR, "data", "programs", "[!_]*.json")):
+        for t in _json.load(open(f))["templates"]:
+            for x in t["exercises"]:
+                assert x["exercise_id"] in ids, (os.path.basename(f), x["exercise_id"])
 
 
 def test_manual_targets():
@@ -337,11 +347,13 @@ STRONG_SAMPLE = """Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Rep
 def test_strong_import():
     si = sys.modules["ha_pkg.strong_import"]
     m, _, _ = make()
+    # The Strong name table points at the real library's ids, so match against that.
+    m._library = library_mod.ExerciseLibrary().all
     parsed = si.parse_strong_csv(STRONG_SAMPLE, m.exercises(), units="imperial")
     assert len(parsed["workouts"]) == 2 and parsed["skipped_empty_sets"] == 1
     w = parsed["workouts"][0]
     bench = w["exercises"][0]
-    assert bench["exercise_id"] == "bench_press" and bench["rest_s"] == 150
+    assert bench["exercise_id"] == "barbell_bench_press" and bench["rest_s"] == 150
     assert [x["type"] for x in bench["sets"]] == ["warmup", "working", "working"]
     assert abs(bench["sets"][1]["weight"] - 135 / 2.2046226218) < 0.01 and bench["sets"][2]["rpe"] == 9
     assert w["exercises"][1]["exercise_id"] == "hip_abductor"
