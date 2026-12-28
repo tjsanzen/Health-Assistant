@@ -1,6 +1,6 @@
 <div align="center">
   <img src="custom_components/health_assistant/brand/icon.png" alt="Health Assistant Logo" width="80" height="80">
-  <h1>Health Assistant v1.4.5</h1>
+  <h1>Health Assistant v1.5.0</h1>
 
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
@@ -60,7 +60,7 @@
 
 ---
 
-## What's in Health Assistant v1.4.5
+## What's in Health Assistant v1.5.0
 
 **Health Assistant** has four primary views, each serving a different function in your health journey. 
 

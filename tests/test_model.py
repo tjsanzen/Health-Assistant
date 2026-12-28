@@ -865,3 +865,19 @@ def test_chest_split_migration():
     m = model_mod.HealthModel(data, lambda: None, clock, library=fixture_lib().all)
     assert m.data["custom_exercises"][0]["muscles"] == ["upper_chest", "lower_chest", "front_delts"]
     assert m.data["schema"] == model_mod.DATA_SCHEMA
+
+
+def test_muscles_count_hard_sets_only():
+    """Only sets close to failure count toward a muscle's week (effort 7+, failure, or unrated)."""
+    m, clock, _ = make()
+    clock.t = datetime(2026, 12, 9, 12)
+    m.data["workouts"].append({"id": "w", "name": "x", "started_at": "2026-12-08T18:00:00", "exercises": [
+        {"exercise_id": "leg_extension", "sets": [
+            {"type": "warmup", "rpe": 9}, {"type": "working", "rpe": 5}, {"type": "working", "rpe": 7},
+            {"type": "working"}, {"type": "failure", "rpe": 6}, {"type": "drop", "rpe": 10}]}]})
+    quads = next(x for x in m.muscles_worked()["muscles"] if x["id"] == "quads")
+    assert quads["sets"] == 4                                   # rpe 7, unrated, failure, drop
+    for i in range(6):
+        m.data["workouts"][0]["exercises"][0]["sets"].append({"type": "working", "rpe": 8})
+    quads = next(x for x in m.muscles_worked()["muscles"] if x["id"] == "quads")
+    assert quads["sets"] == 10 and quads["level"] == 4          # fully worked: shown green

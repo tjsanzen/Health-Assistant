@@ -81,7 +81,11 @@ DATA_SCHEMA = 3                 # 2 = 1.4.5: exercises carry muscle tags, kind a
                                 # 3 = chest split into upper and lower chest
 # Muscles worked this week: working sets per muscle → heat level 0-4.
 # 10+ hard sets a week is the usual minimum for growth, so that's the top level.
-MUSCLE_LEVELS = (1, 4, 7, 10)
+MUSCLE_LEVELS = (1, 4, 7, 10)  # level 4 (10+) = fully worked for the week
+# Only sets close to failure build muscle (Pelland et al., 2025): effort 7 or more, i.e.
+# about 3 reps or fewer left. Failure sets always count; sets with no effort rated count too,
+# since there's no way to tell.
+HARD_SET_RPE = 7
 
 
 def new_id() -> str:
@@ -1197,6 +1201,9 @@ class HealthModel:
         # Drop incomplete sets and exercises left empty
         for ex in workout["exercises"]:
             ex["sets"] = [s for s in ex["sets"] if s.get("completed")]
+            for s in ex["sets"]:
+                for k in ("typed", "autofill", "autofill_w"):  # panel-only editing hints
+                    s.pop(k, None)
         workout["exercises"] = [e for e in workout["exercises"] if e["sets"]]
         workout["prs"] = self._detect_prs(workout)
         workout["summary"] = self.workout_summary(workout)
@@ -1391,12 +1398,12 @@ class HealthModel:
         return self._new_prs(self._best_by_exercise(self.data["workouts"]), self._best_by_exercise([workout]))
 
     def muscles_worked(self, days: int | None = None) -> dict:
-        """Working sets per muscle, for the body heat map. By default this week (Monday on,
-        like the weekly workout graph); with days, the last N days. Every muscle tagged on an
-        exercise gets one set per working set (warm-ups don't count). Includes sets already
-        ticked off in a workout that's still going.
+        """Hard sets per muscle, for the body heat map. By default this week (Monday on, like
+        the weekly workout graph); with days, the last N days. Every muscle tagged on an
+        exercise gets one set per hard working set: warm-ups never count, and neither do sets
+        rated below effort 7. Includes sets already ticked off in a workout that's still going.
 
-        level: 0 untouched · 1 = 1-3 sets · 2 = 4-6 · 3 = 7-9 · 4 = 10 or more."""
+        level: 0 untouched · 1 = 1-3 sets · 2 = 4-6 · 3 = 7-9 · 4 = 10 or more (fully worked)."""
         today = self._now().date()
         start = today - timedelta(days=days - 1) if days else today - timedelta(days=today.weekday())
         lib = {e["id"]: e for e in self.exercises()}
@@ -1408,7 +1415,8 @@ class HealthModel:
         for w in workouts:
             for ex in w["exercises"]:
                 info = lib.get(ex["exercise_id"]) or {}
-                n = sum(1 for x in ex["sets"] if x.get("type") in WORK_SET_TYPES and x.get("completed", True))
+                n = sum(1 for x in ex["sets"] if x.get("type") in WORK_SET_TYPES and x.get("completed", True)
+                        and (x.get("type") == "failure" or x.get("rpe") in (None, "") or float(x["rpe"]) >= HARD_SET_RPE))
                 for m in info.get("muscles") or []:
                     if m in sets and n:
                         sets[m] += n

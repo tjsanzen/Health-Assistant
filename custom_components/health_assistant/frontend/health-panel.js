@@ -147,6 +147,9 @@ const QUICK_TYPES = [["Machine", "weight_reps", "Machine"], ["Barbell", "weight_
   ["Cable", "weight_reps", "Cable"], ["Kettlebell", "weight_reps", "Kettlebell"], ["Band", "weight_reps", "Band"],
   ["Bodyweight", "bodyweight_reps", "Bodyweight"], ["Assisted machine", "assisted_reps", "Machine"],
   ["Timed hold (plank, hang)", "duration", "Bodyweight"], ["Cardio", "cardio", "Machine"], ["Other", "weight_reps", "Other"]];
+/* Sets that take a number in the set list. A failure set is still a working set, so it
+   uses up its number (1 · F · 3); warm-ups, drops and negatives don't. */
+const numbered = (type) => type === "working" || type === "failure";
 const isCardio = (kind) => kind === "cardio" || kind === "distance";
 const fmtNum = (v) => (v == null ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 }));
 const fmtRest = (s) => (!s ? "Off" : s % 60 ? fmtDur(s) : `${s / 60} min`);
@@ -424,6 +427,17 @@ class HealthAssistantPanel extends HTMLElement {
     clearTimeout(this._saveTimer); this._saveTimer = null;
     if (!this._s.active) return;
     try { await this.ws("workout/update", { workout: this._s.active }); } catch (e) { this._toast(e.message, true); }
+    this._refreshNext();
+  }
+
+  /** Mid-rest edits (weights, reps, a set added or removed) change what's next. Keep the rest
+      bar and the iPhone Live Activity in step, with the countdown left as it is. */
+  _refreshNext() {
+    const r = this._s.active?.rest;
+    if (!r || r.ends_at <= now() || !this._s.active.exercises.length) return;
+    const nx = this._nextSet(Math.min(r.from_ei ?? 0, this._s.active.exercises.length - 1));
+    const label = nx?.label ?? null;
+    if (label !== (r.next ?? null)) this._setRest({ ...r, next: label, exercise_id: nx?.exercise_id ?? r.exercise_id }, true);
   }
 
   /* ------------------------------------------------------------- shell */
@@ -451,9 +465,9 @@ class HealthAssistantPanel extends HTMLElement {
       root.addEventListener("focusin", (e) => {
         // Grab the field now: the browser clears e.target once the event has finished.
         const field = e.target;
-        // Reps: empty the box on tap so a new number doesn't need deleting first. The old
-        // number stays visible as a hint and comes back if nothing is typed (see focusout).
-        if (field?.matches?.('input.cell[data-set="reps"], input.cell[data-set="time"]') && field.value !== "" && field.dataset.stash === undefined) {
+        // Set boxes and the food amount: empty the box on tap so a new number doesn't need
+        // deleting first. The old number stays as a hint and comes back if nothing is typed.
+        if (field?.matches?.("input.cell[data-set], input.amount[data-input=portionAmount]") && field.value !== "" && field.dataset.stash === undefined) {
           field.dataset.stash = field.value; field.dataset.ph = field.placeholder;
           field.placeholder = field.value; field.value = "";
         }
@@ -470,8 +484,8 @@ class HealthAssistantPanel extends HTMLElement {
           if (keep) field.value = field.dataset.stash;
           field.placeholder = field.dataset.ph || "";
           delete field.dataset.stash; delete field.dataset.ph;
-          // Typed then erased: put the old number back in the workout too.
-          if (keep) field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+          // Typed then erased: put the old number back too, without filling it down again.
+          if (keep) { field.dataset.restore = "1"; field.dispatchEvent(new Event("input", { bubbles: true, composed: true })); }
         }
         // Times typed as digits ("130") read back as a clock ("1:30") once you leave the box.
         if (field?.matches?.('input.cell[data-set="time"]') && field.value !== "") {
@@ -665,8 +679,35 @@ class HealthAssistantPanel extends HTMLElement {
     const recs = this._s.records;
     if (!recs) return `<div class="empty">Loading…</div>`;
     if (!recs.length) return `<div class="card empty">${icon("mdi:trophy", "bigicon")}<h2>No records yet</h2><p>Complete a workout to start setting records.</p></div>`;
+    return `<div class="searchbox">${icon("mdi:magnify")}<input type="search" placeholder="Search records" value="${esc(this._s.recQuery || "")}" data-input="recSearch" autocomplete="off"></div>
+      <div id="reclist">${this._recordList()}</div>`;
+  }
+
+  /** Records grouped by what they track, each group sorted by its headline number:
+      heaviest weight, most reps, least assistance, longest time, or farthest / most. */
+  _recordList() {
     const u = this._units;
-    return recs.map((r) => {
+    const words = (this._s.recQuery || "").toLowerCase().split(/\s+/).filter(Boolean);
+    const recs = this._s.records.filter((r) => words.every((w) => `${r.exercise.name} ${r.exercise.muscle || ""}`.toLowerCase().includes(w)));
+    if (!recs.length) return `<p class="muted center">No matches.</p>`;
+    const v = (x) => x?.value ?? 0;
+    const groupOf = (k) => (k === "bodyweight_reps" ? "bw" : k === "assisted_reps" ? "assist" : k === "duration" ? "time" : isCardio(k) ? "cardio" : "weight");
+    const GROUPS = [
+      ["weight", "Weights", (r) => -v(r.max_weight)],
+      ["bw", "Bodyweight", (r) => -v(r.max_reps)],
+      ["assist", "Assisted", (r) => (r.min_assist ? r.min_assist.value : Infinity)],
+      ["time", "Timed", (r) => -v(r.max_duration_s)],
+      ["cardio", "Cardio", (r) => -(v(r.max_distance_m) || v(r.max_count) || v(r.max_duration_s))],
+    ];
+    const present = GROUPS.filter(([g]) => recs.some((r) => groupOf(r.exercise.kind) === g));
+    return present.map(([g, label, key]) => {
+      const list = recs.filter((r) => groupOf(r.exercise.kind) === g).sort((a, b) => key(a) - key(b) || a.exercise.name.localeCompare(b.exercise.name));
+      return `${present.length > 1 ? `<h3 class="section">${label}</h3>` : ""}${list.map((r) => this._recordCard(r, u)).join("")}`;
+    }).join("");
+  }
+
+  _recordCard(r, u) {
+    {
       const kind = r.exercise.kind;
       const ms = u.measure(r.exercise);
       let cells;
@@ -688,7 +729,7 @@ class HealthAssistantPanel extends HTMLElement {
       return `<button class="card record" data-action="openExercise" data-id="${r.exercise.id}">
         <div class="row between"><b>${esc(r.exercise.name)}</b><span class="muted small">${esc(r.exercise.muscle || "")}</span></div>
         <div class="recgrid">${cells.map(([k, v]) => `<div><div class="muted small">${k}</div><div class="recval">${v}</div></div>`).join("")}</div></button>`;
-    }).join("");
+    }
   }
 
   _sheetWorkout(w) {
@@ -700,7 +741,7 @@ class HealthAssistantPanel extends HTMLElement {
     const exs = w.exercises.map((e) => {
       let n = 0;
       const rows = e.sets.map((x) => {
-        if (x.type === "working") n++;
+        if (numbered(x.type)) n++;
         return `<tr><td>${this._setBadge(x.type, n)}</td><td>${this._setText(e.exercise_id, x)}</td><td class="muted right">${x.rpe ? `Effort ${x.rpe}` : ""}</td></tr>`;
       }).join("");
       return `<div class="detailex"><b>${esc(this._exName(e.exercise_id))}</b>${e.notes ? `<div class="muted small exnote-view">${esc(e.notes)}</div>` : ""}<table class="settable">${rows}</table></div>`;
@@ -1031,7 +1072,7 @@ class HealthAssistantPanel extends HTMLElement {
       const layout = cols.length === 1 ? "k-duration" : ms ? "k-cardio" : `k-${kind}`;
       let n = 0;
       const rows = e.sets.map((x, si) => {
-        if (x.type === "working") n++;
+        if (numbered(x.type)) n++;
         const prev = prevFor(last, e.sets, si);
         const tgt = targetFor(last, e.sets, si);
         const up = tgt?.suggested ? " up" : "";
@@ -2009,7 +2050,7 @@ class HealthAssistantPanel extends HTMLElement {
     const restS = hard && baseS > 0 ? Math.max(baseS, HARD_SET_REST_S) : baseS;
     if (x.type !== "warmup" && isLast && restS > 0) {
       const nx = this._nextSet(ei);
-      this._setRest({ ends_at: now() + restS, total: restS, exercise_id: nx?.exercise_id ?? ex.exercise_id, next: nx?.label ?? null });
+      this._setRest({ ends_at: now() + restS, total: restS, exercise_id: nx?.exercise_id ?? ex.exercise_id, next: nx?.label ?? null, from_ei: ei });
       if (restS > baseS) this._toast(`All-out set. Resting ${fmtRest(restS)}`);
     } else if (!isLast) {
       this._toast(`Next: ${this._exName(group[group.indexOf(ex) + 1].exercise_id)}`);
@@ -2031,7 +2072,7 @@ class HealthAssistantPanel extends HTMLElement {
       const prev = targetFor(s.last[ex.exercise_id], ex.sets, si);
       const merged = { ...x };
       for (const k of ["weight", "reps", "duration_s", "distance_m", "count"]) if (merged[k] == null && prev?.[k] != null) merged[k] = prev[k];
-      const n = ex.sets.slice(0, si + 1).filter((y) => y.type === "working").length;
+      const n = ex.sets.slice(0, si + 1).filter((y) => numbered(y.type)).length;
       const setName = x.type === "working" ? `Set ${n}` : SET_TYPES[x.type].label;
       const kind = this._exMap[ex.exercise_id]?.kind;
       const hasNums = kind === "duration" ? merged.duration_s != null : isCardio(kind) ? merged.duration_s != null || merged.distance_m != null || merged.count != null : merged.reps != null || merged.weight != null;
@@ -2200,7 +2241,7 @@ class HealthAssistantPanel extends HTMLElement {
           const ex = s.active.exercises[+d.e];
           const prev = prevFor(s.last[ex.exercise_id], ex.sets, +d.s);
           if (!prev) break;
-          Object.assign(ex.sets[+d.s], { weight: prev.weight, reps: prev.reps, duration_s: prev.duration_s, distance_m: prev.distance_m, count: prev.count ?? null, autofill: false, autofill_w: false });
+          Object.assign(ex.sets[+d.s], { weight: prev.weight, reps: prev.reps, duration_s: prev.duration_s, distance_m: prev.distance_m, count: prev.count ?? null });
           this._queueWorkoutSave(); this._render(); break;
         }
         case "toggleSet": {
@@ -2579,22 +2620,29 @@ class HealthAssistantPanel extends HTMLElement {
       const x = ex.sets[+d.s];
       const v = t.value;
       const u = this._units;
-      // Weight and reps fill down into later sets that are still blank (or were filled this way).
-      const fillDown = (field, flag, display) => {
-        x[flag] = false;
+      const restoring = t.dataset.restore === "1";
+      delete t.dataset.restore;
+      // A number typed into a set fills down into the later sets of this exercise, except
+      // sets already done and any number you typed there yourself. Warm-ups neither fill
+      // down nor get filled.
+      const fillDown = (field, display) => {
+        if (restoring) return;
+        (x.typed ||= {})[field] = true;
+        if (x.type === "warmup") return;
         ex.sets.forEach((y, j) => {
-          if (j <= +d.s || y.completed || y.type === "warmup" || !(y[field] == null || y[flag])) return;
-          y[field] = x[field]; y[flag] = x[field] != null;
-          const inp = this.shadowRoot.querySelector(`input[data-set="${field}"][data-e="${d.e}"][data-s="${j}"]`);
-          if (inp) inp.value = display;
+          if (j <= +d.s || y.completed || y.type === "warmup" || y.typed?.[field]) return;
+          y[field] = x[field];
+          const inp = this.shadowRoot.querySelector(`input[data-set="${d.set}"][data-e="${d.e}"][data-s="${j}"]`);
+          if (inp && inp !== t) inp.value = display(y[field]);
         });
       };
-      if (d.set === "weight") { x.weight = u.wIn(v); fillDown("weight", "autofill_w", v); }
-      else if (d.set === "reps") { x.reps = v === "" ? null : parseInt(v, 10); fillDown("reps", "autofill", x.reps ?? ""); }
-      else if (d.set === "time") x.duration_s = parseTime(v);
+      if (d.set === "weight") { x.weight = u.wIn(v); fillDown("weight", () => v); }
+      else if (d.set === "reps") { x.reps = v === "" ? null : parseInt(v, 10); fillDown("reps", (n) => n ?? ""); }
+      else if (d.set === "time") { x.duration_s = parseTime(v); fillDown("duration_s", (n) => (n == null ? "" : fmtDur(n))); }
       else if (d.set === "measure") {
         const ms = u.measure(this._exMap[ex.exercise_id]);
-        if (ms.type === "distance") x.distance_m = ms.in(v); else if (ms.type === "count") x.count = ms.in(v);
+        if (ms.type === "distance") { x.distance_m = ms.in(v); fillDown("distance_m", () => v); }
+        else if (ms.type === "count") { x.count = ms.in(v); fillDown("count", () => v); }
       }
       this._queueWorkoutSave();
     } else if (d.nx !== undefined && this._sheet?.kind === "exerciseForm") {
@@ -2621,6 +2669,10 @@ class HealthAssistantPanel extends HTMLElement {
     } else if (d.input === "portionAmount") {
       const sh = this._sheet; sh.amount = t.value;
       this.shadowRoot.getElementById("nutri").innerHTML = this._nutriHtml(portion(sh.food, sh.amount, sh.unit));
+    } else if (d.input === "recSearch") {
+      s.recQuery = t.value;
+      const box = this.shadowRoot.getElementById("reclist");
+      if (box) box.innerHTML = this._recordList();
     } else if (d.input === "exSearch") {
       this._sheet.query = t.value;
       this.shadowRoot.getElementById("exlist").innerHTML = this._pickerList(this._sheet);
@@ -2966,14 +3018,14 @@ details.how > p { margin:6px 0 0; }
 .weekslide, .muscleslide { display:flex; flex-direction:column; }
 .weekslide .wbars { flex:1; display:flex; } .weekslide .wplot { flex:1; height:auto; min-height:104px; }
 .musclemap { display:block; width:100%; height:240px; margin:4px auto 0; }
-.musclemap, .mkey { --m-hot:#ff9500; } /* worked muscles: system orange */
+.musclemap, .mkey { --m-hot:#ff9500; --m-done:#34c759; } /* worked muscles: system orange */
 .musclemap [data-part="body"] { fill:color-mix(in srgb, var(--hp-text) 9%, var(--hp-card)); }
 .musclemap [data-muscle], .mkey i { fill:color-mix(in srgb, var(--hp-text) 17%, var(--hp-card)); transition:fill .3s ease; }
 .musclemap [data-muscle] { cursor:pointer; }
 .musclemap [data-level="1"], .mkey i[data-level="1"] { fill:color-mix(in srgb, var(--m-hot) 30%, var(--hp-card)); background:color-mix(in srgb, var(--m-hot) 30%, var(--hp-card)); }
 .musclemap [data-level="2"], .mkey i[data-level="2"] { fill:color-mix(in srgb, var(--m-hot) 55%, var(--hp-card)); background:color-mix(in srgb, var(--m-hot) 55%, var(--hp-card)); }
 .musclemap [data-level="3"], .mkey i[data-level="3"] { fill:color-mix(in srgb, var(--m-hot) 78%, var(--hp-card)); background:color-mix(in srgb, var(--m-hot) 78%, var(--hp-card)); }
-.musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--m-hot); background:var(--m-hot); }
+.musclemap [data-level="4"], .mkey i[data-level="4"] { fill:var(--m-done); background:var(--m-done); } /* 10+ hard sets: fully worked */
 .musclemap .sel { stroke:var(--hp-text); stroke-width:1.5; }
 .mkey { display:flex; align-items:center; gap:3px; font-size:.68rem; color:var(--hp-muted); }
 .mkey i { width:12px; height:8px; border-radius:2px; } .mkey span { margin:0 3px; }
